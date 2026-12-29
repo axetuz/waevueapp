@@ -1,0 +1,13 @@
+DEVELOPMENT_TEAM =
+APP_BUNDLE_ID = app.waevue.ios
+TUNNEL_BUNDLE_ID = $(APP_BUNDLE_ID).tunnel
+APP_GROUP = group.$(APP_BUNDLE_ID)
+// The keychain group shared by the app and the extension. $(AppIdentifierPrefix) is the team prefix.
+KEYCHAIN_GROUP = $(AppIdentifierPrefix)$(APP_BUNDLE_ID).shared
+// "//" starts a comment in xcconfig files, hence $() between the slashes.
+WAEVUE_API_URL = https:/$()/testnet-dev.waevue.cfd/
+
+MARKETING_VERSION = 1.8.0
+CURRENT_PROJECT_VERSION = 13
+
+#include? "Local.xcconfig"

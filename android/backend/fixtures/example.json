@@ -1,0 +1,28 @@
+{
+  "outbounds": [
+    {
+      "tag": "proxy",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [{
+          "address": "192.0.2.1",
+          "port": 443,
+          "users": [{"id": "11111111-2222-4333-8444-555555555555", "encryption": "none"}]
+        }]
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "security": "tls",
+        "tlsSettings": {"serverName": "vpn.example.org"}
+      }
+    },
+    {"tag": "deny", "protocol": "blackhole"}
+  ],
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [
+      {"type": "field", "ip": ["geoip:private"], "outboundTag": "deny"},
+      {"type": "field", "domain": ["geosite:category-ads-all"], "outboundTag": "deny"}
+    ]
+  }
+}

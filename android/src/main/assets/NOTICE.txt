@@ -1,0 +1,13 @@
+Xray-core v26.11.9, MPL 2.0. Unmodified upstream sources:
+https://github.com/XTLS/Xray-core/tree/676eaf66f8f05d4d558ee7a74b4736623d3feeb9
+See LICENSE-Xray.txt and NOTICE-Go.txt.
+
+GeoIP data, V2Fly, release 202612050636 (unmodified).
+https://github.com/v2fly/geoip/releases/tag/202612050636
+https://creativecommons.org/licenses/by-sa/4.0/
+IP Geolocation by DB-IP https://db-ip.com/
+https://creativecommons.org/licenses/by/4.0/
+
+GeoSite: V2Fly domain-list-community release 20261219053929 (dlc.dat renamed to geosite.dat).
+https://github.com/v2fly/domain-list-community/releases/tag/20261219053929
+See LICENSE-GeoSite.txt.

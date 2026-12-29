@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application' version '9.5.3'
+}
+
+def env = new Properties()
+def envFile = file('.env')
+if (envFile.isFile()) envFile.withReader('UTF-8') { env.load(it) }
+def api = env.getProperty('WAEVUE_API_URL', 'https://testnet-dev.waevue.cfd/').trim()
+
+android {
+    namespace 'app.waevue.demo'
+    compileSdk 35
+    sourceSets.androidTest.assets.srcDirs = ['backend/fixtures']
+    defaultConfig {
+        applicationId 'app.waevue.demo'
+        minSdk 26
+        targetSdk 35
+        testInstrumentationRunner 'app.waevue.demo.EngineTest'
+        versionCode 13
+        versionName '1.8.0'
+        buildConfigField 'String', 'API_URL', groovy.json.JsonOutput.toJson(api)
+    }
+    // -Pabi=arm64-v8a: an APK for phones only, half the size. x86_64 is for emulators and Chromebooks.
+    if (project.hasProperty('abi')) defaultConfig.ndk.abiFilters project.property('abi')
+    buildFeatures { buildConfig true }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
