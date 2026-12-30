@@ -57,6 +57,7 @@ public final class MainActivity extends Activity {
     private final Runnable updates = new Runnable() {
         @Override public void run() {
             ServerRefresh.refresh(MainActivity.this,false);
+            UpdateCheck.checkIfDue(MainActivity.this);
             NetCheck.maybeRun(MainActivity.this);
             handler.postDelayed(this, 60000);
         }
@@ -117,6 +118,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        UpdateCheck.pause(this);
         if (ServerList.listener == catalogChanges) ServerList.listener = null;
         if (Tunnel.observer == changes) Tunnel.observer = null;
         handler.removeCallbacks(sample);

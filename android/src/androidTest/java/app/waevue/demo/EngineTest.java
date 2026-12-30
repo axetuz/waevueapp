@@ -60,6 +60,7 @@ public final class EngineTest extends Instrumentation {
                 finish(Activity.RESULT_OK,report);
                 return;
             }
+            app.waevue.demo.updates.UpdateTest.run(getTargetContext());
             testAuth();
             testAccount();
             testDevice();
