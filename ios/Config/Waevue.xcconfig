@@ -7,7 +7,7 @@ KEYCHAIN_GROUP = $(AppIdentifierPrefix)$(APP_BUNDLE_ID).shared
 // "//" starts a comment in xcconfig files, hence $() between the slashes.
 WAEVUE_API_URL = https:/$()/testnet-dev.waevue.cfd/
 
-MARKETING_VERSION = 1.8.0
-CURRENT_PROJECT_VERSION = 13
+MARKETING_VERSION = 1.8.2
+CURRENT_PROJECT_VERSION = 14
 
 #include? "Local.xcconfig"

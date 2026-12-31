@@ -168,9 +168,17 @@ final class WaevueApi {
         return verified
     }
 
-    func register(name: String, email: String, password: String) throws {
-        let created = try call("/auth/sign-up/email", body: ["email": email, "name": name, "password": password])
-        guard created.obj("user") != nil else { throw Failure(status: 400) }
+    /// Mails a 6-digit code that confirms the address of a new account.
+    /// Returns the seconds until another code can be requested.
+    func requestSignUp(email: String) throws -> Int {
+        max(0, try object("/auth/app/sign-up/request", body: ["email": email]).num("resendAfter") ?? 60)
+    }
+
+    /// Uses the code up, creates the account and signs it in. An empty referral code is not sent.
+    func confirmSignUp(email: String, code: String, username: String, password: String, referredBy: String) throws -> Session {
+        var body = ["email": email, "code": code, "username": username, "password": password]
+        if !referredBy.isEmpty { body["referredByCode"] = referredBy }
+        return try completed(try object("/auth/app/sign-up/confirm", body: body))
     }
 
     /// Mails a 6-digit code. The server answers the same whether or not the address has an account.

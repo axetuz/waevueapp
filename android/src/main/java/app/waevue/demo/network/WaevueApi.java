@@ -76,10 +76,18 @@ public final class WaevueApi {
         return verified;
     }
 
-    public void register(String name,String email,String password) throws Exception {
-        JSONObject body=new JSONObject().put("email",email).put("name",name).put("password",password);
-        JSONObject created=transport.call("/auth/sign-up/email",null,body);
-        if (created.optJSONObject("user")==null) throw new ApiFailure(400);
+    /** Mails a 6-digit code that confirms the address of a new account.
+     *  Returns the seconds until another code can be requested. */
+    public int requestSignUp(String email) throws Exception {
+        JSONObject data=(JSONObject)payload("/auth/app/sign-up/request",null,new JSONObject().put("email",email));
+        return Math.max(0,data.optInt("resendAfter",60));
+    }
+
+    /** Uses the code up, creates the account and signs it in. An empty referral code is not sent. */
+    public Session confirmSignUp(String email,String code,String username,String password,String referredBy) throws Exception {
+        JSONObject body=new JSONObject().put("email",email).put("code",code).put("username",username).put("password",password);
+        if (!referredBy.isEmpty()) body.put("referredByCode",referredBy);
+        return completed((JSONObject)payload("/auth/app/sign-up/confirm",null,body));
     }
 
     /** Mails a 6-digit code. The server answers the same whether or not the address has an account.

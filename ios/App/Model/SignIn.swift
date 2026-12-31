@@ -1,6 +1,6 @@
 import Foundation
 
-/// The account session: password, second factor and sign-out.
+/// The account session: password, second factor, a new account and sign-out.
 @MainActor
 final class SignIn: ObservableObject {
     /// Name of the signed-in account, nil without one.
@@ -45,18 +45,33 @@ final class SignIn: ObservableObject {
     // MARK: Sign-in
 
     func login(_ login: String, password: String) {
-        authenticate(secondFactor: false) { try Backend.api.signIn(login: login, password: password) }
+        authenticate({ try Backend.api.signIn(login: login, password: password) }) { error in
+            if let error { self.message = Self.passwordFailure(error) }
+        }
     }
 
     func confirm(method: String, code: String) {
         guard challenge != nil else { return }
-        authenticate(secondFactor: true) { try Backend.api.verifyCode(method: method, code: code) }
+        authenticate({ try Backend.api.verifyCode(method: method, code: code) }) { error in
+            if let error { self.codeFailed(error) }
+        }
+    }
+
+    /// Creates the account with the code from the mail and signs it in. Returns false when the app is busy
+    /// and nothing was sent. Otherwise `done` is called on the main thread: with nil when the account exists,
+    /// just before the screens learn about it, or with what went wrong.
+    func register(email: String, code: String, username: String, password: String, referredBy: String,
+                  done: @escaping (Error?) -> Void) -> Bool {
+        authenticate({
+            try Backend.api.confirmSignUp(email: email, code: code, username: username, password: password, referredBy: referredBy)
+        }, done: done)
     }
 
     private struct StoreFailure: Error {}
 
-    private func authenticate(secondFactor: Bool, _ request: @escaping () throws -> WaevueApi.Session) {
-        guard !servers.loading, vpn.state == .off, account == nil else { return }
+    @discardableResult
+    private func authenticate(_ request: @escaping () throws -> WaevueApi.Session, done: @escaping (Error?) -> Void) -> Bool {
+        guard !servers.loading, vpn.state == .off, account == nil else { return false }
         begin()
         let onSignedIn = self.onSignedIn
         Backend.queue.async {
@@ -73,6 +88,7 @@ final class SignIn: ObservableObject {
                     self.clearChallenge()
                     self.servers.reset()
                     self.membership.clearUsage()
+                    done(nil)
                     self.account = session.label
                     self.authenticating = false
                 }
@@ -87,14 +103,16 @@ final class SignIn: ObservableObject {
                 DispatchQueue.main.async {
                     self.clearChallenge()
                     self.finish(Self.storeFailure(Keychain.lastStatus))
+                    done(nil)
                 }
             } catch {
                 DispatchQueue.main.async {
                     self.finish(nil)
-                    if secondFactor { self.codeFailed(error) } else { self.message = Self.passwordFailure(error) }
+                    done(error)
                 }
             }
         }
+        return true
     }
 
     private func begin() {

@@ -26,3 +26,6 @@ ios/WaevueNoVpn.xcodeproj/
 *.ipa
 *.p12
 *.mobileprovision
+
+# Mockups for the banner, kept only on this computer
+docs/renders/

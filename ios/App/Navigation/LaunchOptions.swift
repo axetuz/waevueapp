@@ -29,7 +29,8 @@ enum LaunchOptions {
             "settings": [.settings], "dev": [.settings, .dev], "http": [.settings, .dev, .http],
             "live": [.settings, .liveActivity], "update": [.settings, .appUpdate],
             "protection": [.settings, .protection],
-            "ondemand": [.settings, .protection, .onDemand], "login": [.login], "forgot": [.login, .forgot]]
+            "ondemand": [.settings, .protection, .onDemand], "login": [.login], "forgot": [.login, .forgot],
+            "register": [.login, .registration]]
         switch name {
         case "servers": router.tab = .servers
         case "profile": router.tab = .profile

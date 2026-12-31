@@ -18,7 +18,7 @@
 #   --no-build           install the last build again without building
 #   --fresh              remove the app first (clears its data) before installing
 #   --logs               stream the app's log after launch (Ctrl-C to stop)
-#   --open <screen>      Debug only: open a screen at launch (settings, dev, live, update, protection, ondemand, login)
+#   --open <screen>      Debug only: open a screen at launch (settings, dev, live, update, protection, ondemand, login, forgot, register)
 #
 # Installing over an existing copy keeps its data, so the same command updates the app.
 set -euo pipefail

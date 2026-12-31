@@ -88,7 +88,7 @@ public final class HttpLog {
         int query=path.indexOf('?');
         if (query>=0) path=path.substring(0,query);
         switch (path) {
-            case "/auth/sign-up/email": case "/auth/app/sign-in": case "/auth/app/two-factor/verify":
+            case "/auth/app/sign-up/request": case "/auth/app/sign-up/confirm": case "/auth/app/sign-in": case "/auth/app/two-factor/verify":
             case "/auth/app/session": case "/auth/app/sign-out": case "/app/me": case "/app/countries":
             case "/subscriptions/presets": case "/account/me": case "/account/me/avatar":
             case "/account/me/wallet/transactions": case "/app/updates":

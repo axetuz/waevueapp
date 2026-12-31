@@ -18,8 +18,9 @@ import java.io.*;
 import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Consumer;
 
-/** Signing in, the second factor, signing out and the end of a session. */
+/** Signing in, the second factor, a new account, signing out and the end of a session. */
 public final class SignIn {
     private SignIn() {}
 
@@ -38,11 +39,19 @@ public final class SignIn {
     public static String authMessage;
 
     public static void login(Context context, String login, String password) {
-        authenticate(context,login,password,null);
+        authenticate(context,() -> Account.api.signIn(login,password),() -> {},SignIn::passwordFailed);
     }
 
     static void confirm(Context context, String method, String code) {
-        if (challenge!=null) authenticate(context,null,code,method);
+        if (challenge!=null) authenticate(context,() -> Account.api.verifyCode(method,code),() -> {},SignIn::codeFailed);
+    }
+
+    /** Creates the account with the code from the mail and signs it in. Returns false when the app is busy
+     *  and nothing was sent. Otherwise one of the two is called on the main thread: created before the
+     *  screens learn about the account, failed when the server refused or did not answer. */
+    static boolean register(Context context,String email,String code,String username,String password,String referredBy,
+                            Runnable created,Consumer<Exception> failed) {
+        return authenticate(context,() -> Account.api.confirmSignUp(email,code,username,password,referredBy),created,failed);
     }
 
     static void cancelFactor(String message) {
@@ -55,15 +64,17 @@ public final class SignIn {
         ServerList.notifyUi();
     }
 
-    private static void authenticate(Context context, String login, String secret, String method) {
-        if (ServerList.loading || Tunnel.state!=Tunnel.OFF || Account.name!=null) return;
+    private interface Request { Session send() throws Exception; }
+
+    private static boolean authenticate(Context context, Request request, Runnable accepted, Consumer<Exception> failed) {
+        if (ServerList.loading || Tunnel.state!=Tunnel.OFF || Account.name!=null) return false;
         Context c = context.getApplicationContext();
         ServerList.loading = authenticating = true;
         authMessage = ServerList.error = null;
         ServerList.notifyUi();
         Work.worker.execute(() -> {
             try {
-                Session session = method == null ? Account.api.signIn(login,secret) : Account.api.verifyCode(method,secret);
+                Session session = request.send();
                 // The server has accepted the code and spent the challenge: a failure from here on is local.
                 try {
                     clearAccount(c);
@@ -76,6 +87,7 @@ public final class SignIn {
                     ServerList.resetSelection(c);
                     Account.name = session.label;
                     authenticating = false;
+                    accepted.run();
                     ServerList.notifyUi();
                 });
                 ServerRefresh.refreshAccount(c,session);
@@ -94,37 +106,39 @@ public final class SignIn {
                     challenge = null;
                     ServerList.loading = authenticating = false;
                     authMessage = "Вход подтверждён, но Android не дал сохранить сессию на устройстве. Войдите снова.";
+                    accepted.run();
                     ServerList.notifyUi();
                 });
             } catch (Exception failure) {
-                int status = failure instanceof ApiFailure ? ((ApiFailure)failure).status : 0;
                 Work.main.post(() -> {
                     ServerList.loading = authenticating = false;
-                    String code = failure instanceof ApiFailure ? ((ApiFailure)failure).code : "";
-                    if (method!=null) {
-                        if (status==429 || "TOO_MANY_ATTEMPTS".equals(code)) {
-                            cancelFactor(status==429 ? "Лимит попыток. Попробуйте через 15 минут."
-                                    : "Попытки исчерпаны. Войдите снова.");
-                            return;
-                        }
-                        if (status==403 || "CHALLENGE_EXPIRED".equals(code) || "USER_NOT_FOUND".equals(code)
-                                || failure instanceof JSONException) {
-                            cancelFactor(status==403 ? "Аккаунт заблокирован." : "Подтверждение истекло. Войдите снова.");
-                            return;
-                        }
-                        authMessage = "INVALID_CODE".equals(code) ? "Неверный код. Попробуйте ещё раз."
-                                : "Не удалось проверить код. Повторите попытку.";
-                        ServerList.notifyUi();
-                        return;
-                    }
-                    authMessage = status==401 || status==400 ? "Проверьте логин и пароль"
-                            : status==429 ? "Слишком много попыток. Попробуйте позже"
-                            : status==403 ? "Аккаунт заблокирован"
-                            : "Войти не удалось. Проверьте соединение и повторите попытку";
+                    failed.accept(failure);
                     ServerList.notifyUi();
                 });
             }
         });
+        return true;
+    }
+
+    private static void passwordFailed(Exception failure) {
+        int status = failure instanceof ApiFailure ? ((ApiFailure)failure).status : 0;
+        authMessage = status==401 || status==400 ? "Проверьте логин и пароль"
+                : status==429 ? "Слишком много попыток. Попробуйте позже"
+                : status==403 ? "Аккаунт заблокирован"
+                : "Войти не удалось. Проверьте соединение и повторите попытку";
+    }
+
+    private static void codeFailed(Exception failure) {
+        int status = failure instanceof ApiFailure ? ((ApiFailure)failure).status : 0;
+        String code = failure instanceof ApiFailure ? ((ApiFailure)failure).code : "";
+        if (status==429 || "TOO_MANY_ATTEMPTS".equals(code)) {
+            cancelFactor(status==429 ? "Лимит попыток. Попробуйте через 15 минут."
+                    : "Попытки исчерпаны. Войдите снова.");
+        } else if (status==403 || "CHALLENGE_EXPIRED".equals(code) || "USER_NOT_FOUND".equals(code)
+                || failure instanceof JSONException) {
+            cancelFactor(status==403 ? "Аккаунт заблокирован." : "Подтверждение истекло. Войдите снова.");
+        } else authMessage = "INVALID_CODE".equals(code) ? "Неверный код. Попробуйте ещё раз."
+                : "Не удалось проверить код. Повторите попытку.";
     }
 
     private static void clearAccount(Context c) throws IOException {

@@ -65,6 +65,7 @@ public final class EngineTest extends Instrumentation {
             testAccount();
             testDevice();
             testTwoFactor();
+            testSignUp();
             String dir = GeoFiles.directory(getTargetContext());
             ByteArrayOutputStream data = new ByteArrayOutputStream();
             try (InputStream input = getContext().getAssets().open("example.json")) {
@@ -88,7 +89,7 @@ public final class EngineTest extends Instrumentation {
                 for (int i = 0; i < 3; i++) testPacket();
             } finally { Profiles.remove(getTargetContext(), 99); }
             testScreens();
-            report.putString("result", "PASS: full responses, HTTP log, masking, pause, screens, DNS, navigation, connected, HWID, profile, avatar, auto, routing, fallback URL, flags, sign-in, app TOTP/backup, ordered countries, cancel/retry, restore, logout, expired session, subscription, Android Keystore, GeoIP/GeoSite, socketpair ICMP x3");
+            report.putString("result", "PASS: full responses, HTTP log, masking, pause, screens, DNS, navigation, connected, HWID, profile, avatar, auto, routing, fallback URL, flags, sign-in, sign-up, app TOTP/backup, ordered countries, cancel/retry, restore, logout, expired session, subscription, Android Keystore, GeoIP/GeoSite, socketpair ICMP x3");
             finish(Activity.RESULT_OK, report);
         } catch (Throwable failure) {
             report.putString("result", android.util.Log.getStackTraceString(failure));
@@ -456,6 +457,30 @@ public final class EngineTest extends Instrumentation {
             if (!"confirmed".equals(api.verifyCode(method,expected).id)) throw new AssertionError("No session");
             assertExpired(api,method,expected);
         }
+    }
+
+    private void testSignUp() throws Exception {
+        WaevueApi api=new WaevueApi((path,token,body) -> {
+            if (token!=null || !"new@example.org".equals(body.getString("email"))) throw new AssertionError("Sign-up request");
+            if (path.equals("/auth/app/sign-up/request") && body.length()==1)
+                return ok(new JSONObject().put("expiresIn",600).put("resendAfter",45));
+            if (!path.equals("/auth/app/sign-up/confirm") || !"alice".equals(body.getString("username"))
+                    || !"example pass".equals(body.getString("password"))) throw new AssertionError("Sign-up fields");
+            if (!"012345".equals(body.getString("code"))) throw new ApiFailure(400,"INVALID_CODE");
+            if (body.length()!=(body.has("referredByCode")?5:4)
+                    || body.has("referredByCode") && !"FRIEND".equals(body.getString("referredByCode")))
+                throw new AssertionError("Referral code");
+            return ok(new JSONObject().put("status","authenticated").put("token","test").put("expiresAt","2027-01-01T00:00:00Z")
+                    .put("user",new JSONObject().put("id","usr_02").put("username","alice")));
+        });
+        if (api.requestSignUp("new@example.org")!=45) throw new AssertionError("Resend delay");
+        for (String referral:new String[]{"","FRIEND"})
+            if (!"alice".equals(api.confirmSignUp("new@example.org","012345","alice","example pass",referral).label))
+                throw new AssertionError("No session after sign-up");
+        try {
+            api.confirmSignUp("new@example.org","999999","alice","example pass","");
+            throw new AssertionError("Wrong sign-up code accepted");
+        } catch (ApiFailure failure) { if (!"INVALID_CODE".equals(failure.code)) throw failure; }
     }
 
     private void assertExpired(WaevueApi api, String method, String code) throws Exception {

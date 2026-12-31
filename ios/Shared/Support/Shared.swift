@@ -12,7 +12,7 @@ enum Shared {
     /// Full keychain access group, team prefix included.
     static let keychainGroup = info("WaevueKeychainGroup")
     static let tunnelBundle = info("WaevueTunnelBundle") ?? "app.waevue.ios.tunnel"
-    static let version = info("CFBundleShortVersionString") ?? "1.8.0"
+    static let version = info("CFBundleShortVersionString") ?? "1.8.2"
     /// API base without a trailing slash and with /api/v1, as the Android client builds it.
     static let api: String = {
         var base = info("WaevueAPIURL") ?? ""
