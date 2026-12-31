@@ -135,12 +135,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: Publish GitHub Release
+      - id: release
+        name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           ANDROID: ${{ needs.android.outputs.version }}
@@ -154,3 +157,51 @@ jobs:
             --title "Waevue | Android $ANDROID | iOS $IOS" \
             --notes "Android APK ($SIGNING). iOS IPA (unsigned). Commit $GITHUB_SHA." \
             *.apk *.ipa SHA256SUMS
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  # Tells the server about the new version, and the apps offer it. A job of its own: it can be run again
+  # after a failure without making another GitHub release. The server updates a version it already knows.
+  # Android only: the IPA is unsigned, users cannot install it from a link.
+  announce:
+    needs: [android, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish the version to the apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+          ANDROID: ${{ needs.android.outputs.version }}
+          SIGNING: ${{ needs.android.outputs.signing }}
+          KEY: ${{ secrets.WAEVUE_RELEASE_KEY }}
+        run: |
+          if [[ "$SIGNING" != signed ]]; then
+            echo '::warning::The APK is unsigned and cannot update the installed app. The version was not published.'
+            exit 0
+          fi
+          if [[ -z "$KEY" ]]; then
+            echo '::warning::WAEVUE_RELEASE_KEY is not set. The version was not published.'
+            exit 0
+          fi
+          # The app compares this version with versionName of the APK, so it goes without the build number.
+          export VERSION="${ANDROID%-*}"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '
+            [.assets[] | select(.name | endswith(".apk"))]
+            | if length == 1 then .[0] else error("expected one APK, found \(length)") end
+            | {version: env.VERSION, builds: [
+                {platform: "android", url, size}
+                + (if .digest then {sha256: (.digest | ltrimstr("sha256:"))} else {} end)]}' > body.json
+          cat body.json
+          # The key goes through stdin, not the arguments.
+          status=$(printf 'X-Release-Key: %s' "$KEY" | curl -sS --max-time 30 --retry 4 --retry-connrefused -o reply.txt -w '%{http_code}' \
+            -A "Waevue-Release/$VERSION (GitHub Actions)" -H 'Content-Type: application/json' -H @- \
+            --data-binary @body.json "$WAEVUE_API_URL/api/v1/webhooks/app-releases")
+          head -c 1000 reply.txt
+          echo
+          if [[ "$status" != 2* ]]; then
+            if grep -qi "<html" reply.txt; then
+              echo "::error::The site protection answered instead of the API. Let POST /api/v1/webhooks/app-releases through it."
+            fi
+            echo "::error::The server answered $status, version $VERSION was not published to the apps."
+            exit 1
+          fi
