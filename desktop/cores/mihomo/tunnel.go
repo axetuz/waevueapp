@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"os"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -39,11 +40,24 @@ var (
 	listener *sing_tun.Listener
 	router   *kit.Router
 	current  atomic.Pointer[server]
+	// The profile of the exit in use, under the lock.
+	profileInUse []byte
 	ended    = make(chan struct{})
 	tracker  = kit.NewTracker(findProgram)
 	// The tunnel of another VPN that this one was started on top of, or "".
 	carrier string
+	ipv6    = kit.IPv6{Tracker: tracker, Log: func(text string) { journal.Add(2, "[waevue] "+text) }}
+	auto6   bool
 )
+
+// dialExit opens a connection through the server in use.
+func dialExit(ctx context.Context, target netip.AddrPort) (net.Conn, error) {
+	exit := current.Load()
+	if exit == nil {
+		return nil, errors.New("туннель не запущен")
+	}
+	return exit.dial(ctx, target)
+}
 
 func findProgram(f kit.Flow) string {
 	_, path, err := process.FindProcessName(f.Network, f.Source.Addr(), int(f.Source.Port()))
@@ -136,6 +150,18 @@ func startTunnel(r *kit.Request) (err error) {
 		return err
 	}
 	tunnel.OnRunning()
+	profileInUse, auto6 = r.Profile, o.Auto6
+	ipv6.Look(dialExit, auto6)
+	revival := kit.Revival{
+		Alive: func() bool {
+			ms, _ := kit.Latency(dialExit, 4*time.Second)
+			return ms > 0
+		},
+		Renew:  renewExit,
+		GiveUp: func() { stopTunnel(); os.Exit(0) },
+		Log:    ipv6.Log,
+	}
+	go revival.Watch(ended)
 	go tracker.Sampling(ended)
 	journal.Add(2, "[waevue] туннель запущен")
 	return nil
@@ -144,21 +170,41 @@ func startTunnel(r *kit.Request) (err error) {
 // switchServer puts another exit in place of the present one and ends what went through that. The interface
 // stays, so nothing leaves outside the tunnel meanwhile.
 func switchServer(profile []byte) error {
+	lock.Lock()
+	defer lock.Unlock()
+	if listener == nil {
+		return errors.New("туннель не запущен")
+	}
+	if err := replaceExit(profile); err != nil {
+		return err
+	}
+	profileInUse = profile
+	ipv6.Look(dialExit, auto6)
+	journal.Add(2, "[waevue] сервер изменён")
+	return nil
+}
+
+func replaceExit(profile []byte) error {
 	exit, err := newExit(profile)
 	if err != nil {
 		return err
 	}
-	lock.Lock()
-	defer lock.Unlock()
-	if listener == nil {
-		exit.close()
-		return errors.New("туннель не запущен")
-	}
 	if old := current.Swap(exit); old != nil {
 		old.close()
 	}
-	journal.Add(2, "[waevue] сервер изменён")
 	return nil
+}
+
+// renewExit drops the connections to the server and whatever the exit remembers about it.
+func renewExit() {
+	lock.Lock()
+	defer lock.Unlock()
+	if listener == nil {
+		return
+	}
+	if err := replaceExit(profileInUse); err != nil {
+		journal.Add(1, "[waevue] соединение с сервером не обновлено: "+err.Error())
+	}
 }
 
 func stopTunnel() {

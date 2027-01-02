@@ -3,7 +3,7 @@
 //	go run ./cmd/tunneltest            # prints how to start the test
 //
 // They listen on 127.0.0.1 unless -listen says otherwise; an emulator reaches them as 10.0.2.2. The
-// certificate and the user id are made anew each time. desktop/tests/tunnel.sh takes the profiles with -json. See src/androidTest/java/app/waevue/demo/TunnelCheck.java.
+// certificate and the user id are made anew each time. Only the first one has IPv6. desktop/tests/tunnel.sh takes the profiles with -json. See src/androidTest/java/app/waevue/demo/TunnelCheck.java.
 package main
 
 import (
@@ -20,6 +20,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"maps"
 	"math/big"
 	"os"
 	"os/signal"
@@ -34,6 +35,7 @@ import (
 	"github.com/xtls/xray-core/common/uuid"
 	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/infra/conf"
+	_ "github.com/xtls/xray-core/proxy/blackhole"
 	_ "github.com/xtls/xray-core/proxy/freedom"
 	_ "github.com/xtls/xray-core/proxy/vless/inbound"
 	_ "github.com/xtls/xray-core/transport/internet/tcp"
@@ -73,6 +75,16 @@ func main() {
 	if *card != "" {
 		out["streamSettings"] = object{"sockopt": object{"interface": *card}}
 	}
+	// The machines for the tests have no IPv6, so the first server only looks as if it had: Cloudflare answers
+	// for its addresses at those of IPv4 as well.
+	instead := func(tag, target string) object {
+		six := maps.Clone(out)
+		six["tag"], six["settings"] = tag, object{"redirect": target, "finalRules": []any{object{"action": "allow"}}}
+		return six
+	}
+	to := func(tag, network string) object { return object{"type": "field", "ip": []string{network}, "outboundTag": tag} }
+	outs := [][]any{{out, instead("dns6", "1.1.1.1:443"), instead("web6", "104.16.132.229:443"), object{"protocol": "blackhole", "tag": "no6"}}, {out, object{"protocol": "blackhole", "tag": "no6"}}}
+	rules := [][]any{{to("dns6", "2606:4700:4700::/48"), to("web6", "2606:4700::/32"), to("no6", "::/0")}, {to("no6", "::/0")}}
 	var profiles []object
 	for i := range 2 {
 		server := object{
@@ -84,11 +96,7 @@ func main() {
 					"certificate": lines("CERTIFICATE", der), "key": lines("EC PRIVATE KEY", secret),
 				}}}},
 			}},
-			"outbounds": []any{out, instead(out, "dns6", "1.1.1.1:443"), instead(out, "web6", "104.16.132.229:443")},
-			"routing": object{"rules": []any{
-				object{"type": "field", "ip": []string{"2606:4700:4700::/48"}, "outboundTag": "dns6"},
-				object{"type": "field", "ip": []string{"::/0"}, "outboundTag": "web6"},
-			}},
+			"outbounds": outs[i], "routing": object{"rules": rules[i]},
 		}
 		raw, _ := json.Marshal(server)
 		var c conf.Config
@@ -117,14 +125,6 @@ func main() {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt)
 	<-stop
-}
-
-func instead(out object, tag, target string) object {
-	made := object{"tag": tag, "protocol": "freedom", "settings": object{"redirect": target, "finalRules": []any{object{"action": "allow"}}}}
-	if stream := out["streamSettings"]; stream != nil {
-		made["streamSettings"] = stream
-	}
-	return made
 }
 
 func check(err error) {

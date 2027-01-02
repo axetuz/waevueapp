@@ -18,8 +18,9 @@ type Dial func(ctx context.Context, target netip.AddrPort) (net.Conn, error)
 // A connection to the proxy alone says nothing about its keys, so a verified TLS handshake with a known
 // host goes through it, as in probe.go for Xray.
 var (
-	probeTarget  = netip.MustParseAddrPort("1.1.1.1:443")
-	probeTarget6 = netip.MustParseAddrPort("[2606:4700:4700::1111]:443")
+	probeTarget = netip.MustParseAddrPort("1.1.1.1:443")
+	// Cloudflare and Google.
+	targets6 = []netip.AddrPort{netip.MustParseAddrPort("[2606:4700:4700::1111]:443"), netip.MustParseAddrPort("[2001:4860:4860::8888]:443")}
 )
 
 func handshake(ctx context.Context, dial Dial, target netip.AddrPort) (*tls.Conn, error) {
@@ -58,15 +59,7 @@ type Inspection struct {
 // Inspect finds out what there is to know about a server. One that does not answer has Ms -1.
 func Inspect(dial Dial) Inspection {
 	found := Inspection{Exit: FindExit(dial)}
-	if found.Ms < 0 {
-		return found
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if conn, err := handshake(ctx, dial, probeTarget6); err == nil {
-		conn.Close()
-		found.IPv6 = true
-	}
+	found.IPv6 = found.Ms > 0 && ReachesIPv6(dial)
 	return found
 }
 

@@ -39,8 +39,14 @@ import (
 // The exit of the profile always has this tag, so that another server can take its place.
 const exitTag = "exit"
 
-// The tunnel of another VPN that this one was started on top of, or "".
-var carrier string
+var (
+	// The tunnel of another VPN that this one was started on top of, or "".
+	carrier string
+	// The profile of the exit in use, under the lock.
+	profileInUse []byte
+	ipv6         = kit.IPv6{Tracker: tracker, Log: func(text string) { noteLog(2, text) }}
+	auto6        bool
+)
 
 func main() {
 	assets := flag.String("assets", "", "folder with geoip.dat and geosite.dat")
@@ -79,7 +85,7 @@ func handle(r *kit.Request) (any, error) {
 			return nil, errors.New("туннель не запущен")
 		}
 		info := exitDetails(instance)
-		return object{"ms": info.ms, "ip": info.ip, "country": info.loc, "other": carrier}, nil
+		return kit.Inspection{Exit: kit.Exit{Ms: info.ms, IP: info.ip, Country: info.loc, Other: carrier}, IPv6: ipv6.Works()}, nil
 	case "ipv6":
 		instance := current()
 		return instance != nil && ipv6Works(instance), nil
@@ -121,12 +127,14 @@ func handle(r *kit.Request) (any, error) {
 func inspect(profile []byte) kit.Inspection {
 	found := kit.Inspection{Exit: kit.Exit{Ms: -1}}
 	cfg, targets, err := compileExit(profile)
-	withTemporary(cfg, targets, err, func(instance *core.Instance) {
-		found = kit.Inspect(func(ctx context.Context, target netip.AddrPort) (net.Conn, error) {
-			return core.Dial(ctx, instance, xnet.TCPDestination(xnet.IPAddress(target.Addr().AsSlice()), xnet.Port(target.Port())))
-		})
-	})
+	withTemporary(cfg, targets, err, func(instance *core.Instance) { found = kit.Inspect(through(instance)) })
 	return found
+}
+
+func through(instance *core.Instance) kit.Dial {
+	return func(ctx context.Context, target netip.AddrPort) (net.Conn, error) {
+		return core.Dial(ctx, instance, xnet.TCPDestination(xnet.IPAddress(target.Addr().AsSlice()), xnet.Port(target.Port())))
+	}
 }
 
 // ping measures the way to the server itself, of a chain to its entry, past the tunnel.
@@ -312,22 +320,53 @@ func startTunnel(r *kit.Request) error {
 		return err
 	}
 	running = instance
+	profileInUse, auto6 = r.Profile, r.Tunnel.Auto6
+	ipv6.Look(through(instance), auto6)
+	revival := kit.Revival{
+		Alive:  func() bool { return latency(instance, 4*time.Second) > 0 },
+		Renew:  renewExit,
+		GiveUp: func() { stopTunnel(); os.Exit(0) },
+		Log:    ipv6.Log,
+	}
+	go revival.Watch(ended)
 	go tracker.Sampling(ended)
 	noteLog(2, "туннель запущен")
 	return nil
 }
 
+// renewExit drops the connections to the server and whatever the exit remembers about it.
+func renewExit() {
+	lock.Lock()
+	defer lock.Unlock()
+	if running == nil {
+		return
+	}
+	if err := replaceExit(profileInUse); err != nil {
+		noteLog(1, "соединение с сервером не обновлено: "+err.Error())
+	}
+}
+
 // switchServer puts another exit in place of the present one. The interface, its routes and the filters
 // stay, so nothing leaves outside the tunnel meanwhile: without an exit Xray closes every connection.
 func switchServer(raw []byte) error {
-	cfg, targets, err := compileExit(raw)
-	if err != nil {
-		return errors.New("профиль отклонён проверкой")
-	}
 	lock.Lock()
 	defer lock.Unlock()
 	if running == nil {
 		return errors.New("туннель не запущен")
+	}
+	if err := replaceExit(raw); err != nil {
+		return err
+	}
+	profileInUse = raw
+	ipv6.Look(through(running), auto6)
+	noteLog(2, "сервер изменён")
+	return nil
+}
+
+func replaceExit(raw []byte) error {
+	cfg, targets, err := compileExit(raw)
+	if err != nil {
+		return errors.New("профиль отклонён проверкой")
 	}
 	manager := exits(running)
 	permitted.Store(&targets)
@@ -347,7 +386,6 @@ func switchServer(raw []byte) error {
 			return err
 		}
 	}
-	noteLog(2, "сервер изменён")
 	return nil
 }
 

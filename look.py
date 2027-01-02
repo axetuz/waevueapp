@@ -29,7 +29,45 @@ time.sleep(1.5)
 def look(what):
     say('---', what)
     say('v4', curl('-4 https://example.com/'), '| ip', curl('-4 https://1.1.1.1/'))
-if mode == 'six':
+def names(what):
+    """Whether programs get and use addresses of IPv6."""
+    say('---', what)
+    print(run('scutil --nwi; scutil --dns | grep -m3 -i "flags\\|reach"'))
+    say('literal', curl('-6 "https://[2606:4700:4700::1111]/"'), '| name -6', curl('-6 https://one.one.one.one/'), '| name any', curl('https://one.one.one.one/'), '| v4', curl('-4 https://example.com/'))
+    say('nscurl literal', run('nscurl "https://[2606:4700:4700::1111]/" 2>&1 | head -c 200'), '| only v6 name', run('nscurl https://ipv6.icanhazip.com/ 2>&1 | head -c 200'))
+    for family in ('AF_UNSPEC', 'AF_INET6'):
+        for flags in (0, socket.AI_ADDRCONFIG):
+            try: r = sorted({a[4][0] for a in socket.getaddrinfo('one.one.one.one', 443, getattr(socket, family), 0, 0, flags)})
+            except OSError as e: r = e
+            say('getaddrinfo', family, flags, r)
+    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    try: s.connect(('2606:4700:4700::1111', 443)); say('source', s.getsockname())
+    except OSError as e: say('source', e)
+if mode == 'variants':
+    tun = [l.split(':')[0] for l in run('ifconfig').split('\n') if l.startswith('utun')]
+    tun = next(t for t in tun if '10.177.77.1' in run(f'ifconfig {t}'))
+    print(run(f'ifconfig {tun}; netstat -rn -f inet6 | grep {tun}'))
+    names('as it is')
+    say('address', run(f'ifconfig {tun} inet6 fd77:77::1 prefixlen 126 alias 2>&1; ifconfig {tun}; netstat -rn -f inet6 | grep {tun}'))
+    time.sleep(2); names('with an address')
+    entry = f'd.init\nd.add Addresses * fd77:77::1\nd.add DestAddresses * ::\nd.add Flags * 0\nd.add InterfaceName {tun}\nd.add Router fd77:77::2\nset State:/Network/Service/waevue/IPv6\nquit\n'
+    say('entry', subprocess.run(['scutil'], input=entry, capture_output=True, text=True))
+    time.sleep(2); names('with an entry of a service')
+    print(run('netstat -rn -f inet6 | grep -v fe80 | head -20; netstat -rn -f inet | head -20'))
+    entry = f'd.init\nd.add Addresses * 10.177.77.1\nd.add InterfaceName {tun}\nd.add Router 10.177.77.1\nset State:/Network/Service/waevue/IPv4\nquit\n'
+    subprocess.run(['scutil'], input='remove State:/Network/Service/waevue/IPv6\nquit\n', capture_output=True, text=True)
+    time.sleep(1); print(run('scutil --nwi; netstat -rn -f inet6 | grep -v fe80 | head -20'))
+    say('v4 afterwards', curl('-4 https://example.com/'), '| literal', curl('-6 "https://[2606:4700:4700::1111]/"'))
+elif mode == 'wake':
+    look('before')
+    program = 'waevue-engine' if core == 'xray' else 'waevue-mihomo'
+    say('stop'); run(f'pkill -STOP {program}'); time.sleep(13); run(f'pkill -CONT {program}'); say('go on')
+    for wait in (1, 2, 3): time.sleep(wait); look(f'{wait} s later')
+    say('down'); run(f'ifconfig {card} down'); run(f'ipconfig set {card} NONE'); time.sleep(8); say(run('netstat -rn -f inet | head -12'))
+    run(f'ipconfig set {card} DHCP; ifconfig {card} up'); say('up')
+    for wait in (2, 3, 5, 10, 15):
+        time.sleep(wait); look(f'{wait} s later'); say('server here', run(f'ipconfig getifaddr {card}'), '| phase', call('status')['Ok']['phase'])
+elif mode == 'six':
     tun = run("ifconfig -l").split()[-1]
     print(run("for i in $(ifconfig -l); do case $i in utun*) ifconfig $i;; esac; done"))
     print(run('netstat -rn -f inet6 | grep -v fe80 | head -30'))

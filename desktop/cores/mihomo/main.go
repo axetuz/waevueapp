@@ -75,11 +75,10 @@ func handle(r *kit.Request) (any, error) {
 	case "inspect":
 		return inspect(r.Profile), nil
 	case "info":
-		exit := current.Load()
-		if exit == nil {
+		if current.Load() == nil {
 			return nil, errors.New("туннель не запущен")
 		}
-		found := kit.FindExit(exit.dial)
+		found := kit.Inspection{Exit: kit.FindExit(dialExit), IPv6: ipv6.Works()}
 		found.Other = carrier
 		return found, nil
 	case "totals":
