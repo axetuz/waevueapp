@@ -50,6 +50,11 @@ pub enum Request {
         profile: Value,
         direct: bool,
     },
+    /// Exit address, its country, the ping and whether there is IPv6, of a server without a tunnel.
+    Inspect {
+        core: Core,
+        profile: Value,
+    },
     /// Exit address, its country and the ping of the running tunnel.
     Info,
     /// 1 a domain, 2 an address, 0 not a rule, -1 a list that does not exist.
@@ -137,6 +142,9 @@ pub enum AppRoute {
 pub struct Server {
     pub name: String,
     pub code: String,
+    /// Which one it is of the servers that have this name.
+    #[serde(default)]
+    pub node: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -82,7 +82,7 @@ export const onView = (callback) => watchers.push(callback);
 export const onPage = (callback) => guests.push(callback);
 
 /** Pages that belong to a button of the sidebar with another name. */
-const HOMES = { chain: 'home', account: 'account', login: 'account', signup: 'account', reset: 'account' };
+const HOMES = { chain: 'home', location: 'home', account: 'account', login: 'account', signup: 'account', reset: 'account' };
 
 export function show(name) {
   const changed = page !== name;

@@ -6,7 +6,7 @@
   "windows": ["main"],
   "permissions": [
     "allow-state", "allow-refresh", "allow-connect", "allow-disconnect", "allow-reconnect", "allow-select",
-    "allow-set-chain", "allow-choose-chain", "allow-delete-chain", "allow-measure", "allow-change",
+    "allow-choose-node", "allow-inspect", "allow-set-chain", "allow-choose-chain", "allow-delete-chain", "allow-measure", "allow-change",
     "allow-place-rules", "allow-remove-rule", "allow-geo", "allow-traffic", "allow-history", "allow-apps", "allow-app-icon",
     "allow-connections", "allow-close", "allow-set-app-rule", "allow-set-autostart", "allow-profile",
     "allow-save-profile", "allow-sign-in", "allow-verify-factor", "allow-cancel-factor", "allow-request-sign-up",

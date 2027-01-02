@@ -148,7 +148,7 @@ impl Service {
             Request::Check { core, profiles } => {
                 let engine = self.engine(&user, core)?;
                 let mut accepted = Vec::with_capacity(profiles.len());
-                for profile in profiles.iter().take(128) {
+                for profile in profiles.iter().take(2048) {
                     let good = engine
                         .ask("check", json!({ "profile": profile }), 5 * second)
                         .await?;
@@ -170,6 +170,13 @@ impl Service {
                         json!({ "profile": profile }),
                         8 * second,
                     )
+                    .await
+            }
+            Request::Inspect { core, profile } => {
+                let engine = self.engine(&user, core)?;
+                let _place = self.probes.acquire().await;
+                engine
+                    .ask("inspect", json!({ "profile": profile }), 15 * second)
                     .await
             }
             Request::Info => self.running()?.ask("info", json!({}), 10 * second).await,

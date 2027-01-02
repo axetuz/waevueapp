@@ -17,14 +17,17 @@ type Dial func(ctx context.Context, target netip.AddrPort) (net.Conn, error)
 
 // A connection to the proxy alone says nothing about its keys, so a verified TLS handshake with a known
 // host goes through it, as in probe.go for Xray.
-var probeTarget = netip.MustParseAddrPort("1.1.1.1:443")
+var (
+	probeTarget  = netip.MustParseAddrPort("1.1.1.1:443")
+	probeTarget6 = netip.MustParseAddrPort("[2606:4700:4700::1111]:443")
+)
 
-func handshake(ctx context.Context, dial Dial) (*tls.Conn, error) {
-	conn, err := dial(ctx, probeTarget)
+func handshake(ctx context.Context, dial Dial, target netip.AddrPort) (*tls.Conn, error) {
+	conn, err := dial(ctx, target)
 	if err != nil {
 		return nil, err
 	}
-	client := tls.Client(conn, &tls.Config{ServerName: probeTarget.Addr().String(), MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}})
+	client := tls.Client(conn, &tls.Config{ServerName: target.Addr().String(), MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}})
 	if err := client.HandshakeContext(ctx); err != nil {
 		conn.Close()
 		return nil, err
@@ -37,12 +40,34 @@ func Latency(dial Dial, limit time.Duration) (int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	start := time.Now()
-	conn, err := handshake(ctx, dial)
+	conn, err := handshake(ctx, dial, probeTarget)
 	if err != nil {
 		return -1, err
 	}
 	conn.Close()
 	return max(int(time.Since(start).Milliseconds()), 1), nil
+}
+
+// Inspection is what a server is good for.
+type Inspection struct {
+	Exit
+	// Whether addresses of IPv6 can be reached through it.
+	IPv6 bool `json:"ipv6"`
+}
+
+// Inspect finds out what there is to know about a server. One that does not answer has Ms -1.
+func Inspect(dial Dial) Inspection {
+	found := Inspection{Exit: FindExit(dial)}
+	if found.Ms < 0 {
+		return found
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if conn, err := handshake(ctx, dial, probeTarget6); err == nil {
+		conn.Close()
+		found.IPv6 = true
+	}
+	return found
 }
 
 type Exit struct {
@@ -59,7 +84,7 @@ func FindExit(dial Dial) Exit {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	start := time.Now()
-	conn, err := handshake(ctx, dial)
+	conn, err := handshake(ctx, dial, probeTarget)
 	if err != nil {
 		return exit
 	}

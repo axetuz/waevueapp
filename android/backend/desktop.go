@@ -12,9 +12,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
+	"net"
 	"net/netip"
 	"os"
 	"runtime"
@@ -25,6 +27,7 @@ import (
 	"time"
 
 	"github.com/xtls/xray-core/common"
+	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/platform"
 	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/infra/conf"
@@ -68,6 +71,8 @@ func handle(r *kit.Request) (any, error) {
 		return probeConfigured(compileExit(r.Profile)), nil
 	case "ping":
 		return ping(r.Profile), nil
+	case "inspect":
+		return inspect(r.Profile), nil
 	case "info":
 		instance := current()
 		if instance == nil {
@@ -110,6 +115,18 @@ func handle(r *kit.Request) (any, error) {
 		return nil, nil
 	}
 	return nil, errors.New("неизвестная команда")
+}
+
+// inspect finds out what a server is good for, without a tunnel or past it.
+func inspect(profile []byte) kit.Inspection {
+	found := kit.Inspection{Exit: kit.Exit{Ms: -1}}
+	cfg, targets, err := compileExit(profile)
+	withTemporary(cfg, targets, err, func(instance *core.Instance) {
+		found = kit.Inspect(func(ctx context.Context, target netip.AddrPort) (net.Conn, error) {
+			return core.Dial(ctx, instance, xnet.TCPDestination(xnet.IPAddress(target.Addr().AsSlice()), xnet.Port(target.Port())))
+		})
+	})
+	return found
 }
 
 // ping measures the way to the server itself, of a chain to its entry, past the tunnel.

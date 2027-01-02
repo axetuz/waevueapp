@@ -3,7 +3,7 @@
 use crate::{server::is_public, vault::write_private};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{fs, io, net::IpAddr, path::Path};
+use std::{collections::BTreeMap, fs, io, net::IpAddr, path::Path};
 use waevue_ipc::{AppRoute, AppRule, Core};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -11,6 +11,9 @@ use waevue_ipc::{AppRoute, AppRule, Core};
 pub struct Settings {
     /// The name of the chosen server. None is the automatic choice.
     pub server: Option<String>,
+    /// Which server of a location is taken, by the name of the location and `server::id`. Of a location that
+    /// is not here it is the fastest one.
+    pub nodes: BTreeMap<String, String>,
     /// The names of the servers that the traffic goes through one after another, the entry first.
     pub chain: Vec<String>,
     /// Whether the chain is chosen, and not `server`.
@@ -115,6 +118,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             server: None,
+            nodes: BTreeMap::new(),
             chain: Vec::new(),
             chained: false,
             strict: true,
@@ -287,6 +291,7 @@ mod tests {
             std::env::temp_dir().join(format!("waevue-settings-{}.json", std::process::id()));
         let settings = Settings {
             server: Some("Германия".into()),
+            nodes: BTreeMap::from([("Германия".into(), "0123456789abcdef".into())]),
             strict: false,
             core: Core::Mihomo,
             apps: vec![AppRule {

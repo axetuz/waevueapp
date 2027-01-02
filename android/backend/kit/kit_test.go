@@ -1,11 +1,13 @@
 package kit
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -327,6 +329,23 @@ func TestProfiles(t *testing.T) {
 		if _, err := Hops([]byte(bad)); err == nil {
 			t.Error("accepted", bad)
 		}
+	}
+}
+
+func TestInspect(t *testing.T) {
+	var asked []netip.AddrPort
+	found := Inspect(func(_ context.Context, target netip.AddrPort) (net.Conn, error) {
+		asked = append(asked, target)
+		return nil, errors.New("dead")
+	})
+	// A server that does not answer is not asked about IPv6.
+	if found.Ms != -1 || found.IPv6 || len(asked) != 1 || asked[0] != probeTarget {
+		t.Error(found, asked)
+	}
+	// The service gets one flat object.
+	found = Inspection{Exit: Exit{Ms: 5, IP: "192.0.2.1", Country: "DE"}, IPv6: true}
+	if raw, _ := json.Marshal(found); string(raw) != `{"ms":5,"ip":"192.0.2.1","country":"DE","other":"","ipv6":true}` {
+		t.Error(string(raw))
 	}
 }
 

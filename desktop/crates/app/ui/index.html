@@ -116,6 +116,15 @@
       <div class="actions"><button id="chain-save" class="button" type="button">Сохранить и выбрать</button><button id="chain-delete" class="button secondary" type="button">Удалить цепочку</button><p id="chain-status" class="status" role="alert"></p></div>
     </section>
 
+    <section data-page="location" class="page" hidden>
+      <button class="link back" type="button" data-open="home"><svg aria-hidden="true"><use href="#i-back"/></svg>Подключение</button>
+      <div class="title"><h1 id="location-title"></h1><button id="location-check" class="button secondary" type="button"></button></div>
+      <p id="location-note" class="hint" role="status"></p>
+      <div id="nodes" class="nodes" role="radiogroup" aria-label="Серверы локации"></div>
+      <p id="location-status" class="status" role="alert"></p>
+      <p class="hint">Проверка идёт через сам сервер. «Адрес для сайтов» виден сайтам вместо вашего. «IPv6» показывает, открывает ли сервер сайты по IPv6. Для компьютера он включается в «Настройки → Сеть».</p>
+    </section>
+
     <section data-page="stats" class="page" hidden>
       <div class="title">
         <h1>Статистика</h1>

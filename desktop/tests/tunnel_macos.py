@@ -83,6 +83,8 @@ for core in ['xray', 'mihomo']:
     check('traffic is counted', call('status')['Ok']['down'] > 1000, call('status'))
     info = call('info')['Ok']
     check('the exit is known', info['ms'] > 0 and info['other'] == '', info)
+    found = call('inspect', core=core, profile=profile)['Ok']
+    check('a server is inspected past the tunnel', found['ms'] > 0 and found['ip'], found)
     check('disconnects', call('disconnect') == {'Ok': None})
     check('everything is as before', (dns(), routes()) == before, (dns(), routes(), before))
     check('sites open without the tunnel', site('https://example.com') == '200')

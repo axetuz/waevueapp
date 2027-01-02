@@ -77,6 +77,10 @@ jobs:
         run: |
           (cd android/backend && CGO_ENABLED=0 go build -ldflags '-checklinkname=0' -o ../../desktop/target/stage/tunneltest ./cmd/tunneltest)
           if [[ "$RUNNER_OS" == Linux ]]; then
+            # The app itself connects as well, with the tests that were built above.
+            (cd desktop && cargo test --locked --no-run -p waevue-app --message-format=json) |
+              jq -r 'select(.executable != null and .profile.test) | .executable' > tests.txt
+            cp "$(head -1 tests.txt)" desktop/target/stage/waevue-app-test
             sh desktop/tests/tunnel.sh desktop/target/stage
           else
             sudo python3 desktop/tests/tunnel_macos.py desktop/target/stage

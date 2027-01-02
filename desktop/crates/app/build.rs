@@ -6,6 +6,8 @@ const COMMANDS: &[&str] = &[
     "disconnect",
     "reconnect",
     "select",
+    "choose_node",
+    "inspect",
     "set_chain",
     "choose_chain",
     "delete_chain",

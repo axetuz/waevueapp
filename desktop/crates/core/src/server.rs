@@ -1,5 +1,6 @@
 //! Servers as the core takes them: with an address instead of a name. The core never asks for names itself.
 
+use crate::sha256;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
@@ -143,14 +144,30 @@ pub fn ascii_host(name: &str) -> Option<String> {
     }
 }
 
-/// How a server is reached. Of servers that are not measured yet, different ways are tried first.
-fn method(profile: &Value) -> String {
+/// How a server is reached: the protocol, the transport and the security, in the words of Xray.
+pub fn method(profile: &Value) -> [String; 3] {
     let exit = &profile["outbounds"][0];
     let stream = &exit["streamSettings"];
-    format!(
-        "{}/{}/{}",
-        exit["protocol"], stream["network"], stream["security"]
-    )
+    let word = |value: &Value| value.as_str().unwrap_or("").to_owned();
+    let network = match word(&stream["network"]) {
+        network if matches!(network.as_str(), "" | "raw") => "tcp".into(),
+        network => network,
+    };
+    [word(&exit["protocol"]), network, word(&stream["security"])]
+}
+
+/// What a server is known by from one refresh of the subscription to the next: by where it is and how it is
+/// reached. The keys, the tag and the place in the list may change. It does not tell the address.
+pub fn id(profile: &Value) -> String {
+    let mut copy = profile.clone();
+    let peer = peer(&mut copy).cloned().unwrap_or_default();
+    let method = method(profile);
+    let stream = &profile["outbounds"][0]["streamSettings"];
+    let transport = &stream[format!("{}Settings", method[1])];
+    // Behind one address the path may lead to different servers.
+    let path = [&transport["path"], &transport["serviceName"]];
+    let text = json!([method, peer["address"], peer["port"], path]).to_string();
+    sha256(&text)[..16].to_owned()
 }
 
 /// Which servers to try for the automatic choice, by position: the measured ones from the fastest, then one
@@ -163,6 +180,7 @@ pub fn candidates(servers: &[(Option<i64>, &Value)]) -> Vec<usize> {
         match ping {
             Some(ms) if *ms > 0 => known.push((*ms, i)),
             Some(_) => rest.push(i),
+            // Of those that are not measured yet, different ways are tried first.
             None if methods.insert(method(profile)) => fresh.push(i),
             None => rest.push(i),
         }
@@ -213,6 +231,26 @@ mod tests {
             Resolver::sample(&profile).unwrap()["outbounds"][0]["settings"]["address"],
             "192.0.2.1"
         );
+    }
+
+    #[test]
+    fn a_server_is_known_again() {
+        let server = profile("a.example.org");
+        let known = id(&server);
+        assert!(known.len() == 16 && id(&profile("b.example.org")) != known);
+        let mut same = server.clone();
+        same["outbounds"][0]["tag"] = json!("proxy-7");
+        same["outbounds"][0]["settings"]["vnext"][0]["users"] = json!([{ "id": "new" }]);
+        same["outbounds"][0]["streamSettings"]["network"] = json!("raw");
+        assert_eq!(id(&same), known);
+        let path = |path: &str| {
+            let mut server = server.clone();
+            server["outbounds"][0]["streamSettings"] =
+                json!({ "network": "ws", "security": "tls", "wsSettings": { "path": path } });
+            id(&server)
+        };
+        assert!(path("/a") != known && path("/a") != path("/b"));
+        assert_eq!(id(&json!({})).len(), 16);
     }
 
     #[test]

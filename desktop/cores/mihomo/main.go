@@ -72,6 +72,8 @@ func handle(r *kit.Request) (any, error) {
 		return probe(r.Profile), nil
 	case "ping":
 		return ping(r.Profile), nil
+	case "inspect":
+		return inspect(r.Profile), nil
 	case "info":
 		exit := current.Load()
 		if exit == nil {

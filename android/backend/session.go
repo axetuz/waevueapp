@@ -94,13 +94,15 @@ func probe(raw []byte) int {
 	return probeConfigured(compileRouted(raw, 1400, false, nil))
 }
 
-func probeConfigured(cfg *core.Config, targets endpoints, err error) (ms int) {
-	ms = -1
-	defer func() {
-		if recover() != nil {
-			ms = -1
-		}
-	}()
+func probeConfigured(cfg *core.Config, targets endpoints, err error) int {
+	ms := -1
+	withTemporary(cfg, targets, err, func(instance *core.Instance) { ms = latency(instance, 3*time.Second) })
+	return ms
+}
+
+// withTemporary runs a core without inbounds for as long as the work takes. Without one there is no work.
+func withTemporary(cfg *core.Config, targets endpoints, err error, work func(*core.Instance)) {
+	defer func() { recover() }()
 	if err != nil {
 		return
 	}
@@ -120,5 +122,5 @@ func probeConfigured(cfg *core.Config, targets endpoints, err error) (ms int) {
 		return
 	}
 	restoreLog()
-	return latency(instance, 3*time.Second)
+	work(instance)
 }

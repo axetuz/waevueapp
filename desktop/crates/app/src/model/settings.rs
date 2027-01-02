@@ -1,6 +1,6 @@
 //! What the user chooses: the settings, the rules, the chain of servers and what single programs may do.
 
-use super::{App, Outcome, ask};
+use super::{App, Node, Outcome, ask};
 use crate::{model::account::data_url, programs, system};
 use serde_json::{Map, Value, json};
 use std::{collections::HashSet, sync::Arc};
@@ -10,7 +10,7 @@ use waevue_core::{
 };
 use waevue_ipc::{AppRule, Phase, Request};
 
-/// What the page may change as it is. The servers, the rules and the programs have commands of their own.
+/// What the page may change as it is. The choice of servers, the rules and the programs have commands of their own.
 const OPEN: &[&str] = &[
     "strict",
     "ads",
@@ -107,11 +107,8 @@ impl App {
     pub async fn set_chain(self: &Arc<Self>, names: Vec<String>) -> Outcome {
         {
             let model = self.model();
-            if let Some(name) = names
-                .iter()
-                .find(|name| model.servers.refused.contains(name))
-            {
-                return Err(format!("Выбранное ядро не поддерживает сервер «{name}»"));
+            for name in &names {
+                model.usable(name)?;
             }
         }
         let known: Vec<String> = {
@@ -147,6 +144,51 @@ impl App {
             self.disconnect().await?;
         }
         Ok(())
+    }
+
+    /// Takes one of the servers of a location from now on, or with None the fastest. A tunnel through the
+    /// location goes over to it at once.
+    pub async fn choose_node(self: &Arc<Self>, name: String, node: Option<String>) -> Outcome {
+        {
+            let model = self.model();
+            let row = model.row(&name)?;
+            if let Some(id) = &node {
+                if !Node::all(row).any(|node| node.id == *id) {
+                    return Err("Этого сервера больше нет в локации. Выберите другой.".into());
+                }
+                if model.servers.refused.contains(id) {
+                    return Err("Выбранное ядро не поддерживает этот сервер".into());
+                }
+            }
+        }
+        self.edit(|settings| {
+            match &node {
+                Some(id) => settings.nodes.insert(name.clone(), id.clone()),
+                None => settings.nodes.remove(&name),
+            };
+            Ok(())
+        })?;
+        let (chained, concerned) = {
+            let mut model = self.model();
+            if model.settings.chain.contains(&name) {
+                model.chain_ping = None;
+            }
+            let running = model.running();
+            let settings = &model.settings;
+            let concerned = if settings.chained {
+                settings.chain.contains(&name)
+            } else {
+                let there = running.is_some_and(|server| server.name == name);
+                let done = there && running.map(|server| &server.node) == node.as_ref();
+                !done && (there || settings.server.as_ref() == Some(&name))
+            };
+            (settings.chained, concerned)
+        };
+        if !concerned || !self.is_connected() {
+            return Ok(());
+        }
+        // Also the automatic choice stays in this location: it is the one that the user has just set up.
+        self.raise(false, true, (!chained).then_some(&name)).await
     }
 
     /// A running tunnel goes over to what is chosen now.
@@ -244,6 +286,7 @@ mod tests {
         for bad in [
             json!({ "waves": "sometimes" }),
             json!({ "server": "a" }),
+            json!({ "nodes": { "a": "b" } }),
             json!({ "apps": [] }),
             json!({ "mask": "a" }),
             json!({ "core": "sing" }),
@@ -254,7 +297,8 @@ mod tests {
         // Every setting is either open to the page or has a command.
         let all = serde_json::to_value(Settings::default()).unwrap();
         for name in all.as_object().unwrap().keys() {
-            let own = ["server", "chain", "chained", "rules", "apps"].contains(&name.as_str());
+            let own =
+                ["server", "nodes", "chain", "chained", "rules", "apps"].contains(&name.as_str());
             assert!(own != OPEN.contains(&name.as_str()), "{name}");
         }
     }

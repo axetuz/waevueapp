@@ -1,7 +1,8 @@
-//! Reads a subscription: Xray profiles in JSON, or VLESS and Trojan links. Of a profile only the main exit
-//! is kept. Routing, DNS and further exits belong to the app, not to whoever serves the subscription.
+//! Reads a subscription: Xray profiles in JSON, or VLESS and Trojan links. Of a profile the main exit is
+//! kept and those that its balancer shares the work with. Routing, DNS and all other exits belong to the
+//! app, not to whoever serves the subscription.
 
-use crate::{country, first, text};
+use crate::{country, first, server, text};
 use base64::{
     Engine, alphabet,
     engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
@@ -14,8 +15,10 @@ use std::{collections::HashSet, sync::LazyLock};
 use url::Url;
 
 const LIMIT: usize = 128;
+/// Of the servers of one location.
+const NODES: usize = 16;
 
-/// A server of the account.
+/// A location of the account.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Row {
     /// "Германия, Берлин": also what the choice of the user is remembered by.
@@ -23,6 +26,16 @@ pub struct Row {
     pub code: String,
     /// {"outbounds": [exit]}. The address of the server and its keys: never shown.
     pub profile: Value,
+    /// The same of the other servers that the location has behind a balancer.
+    #[serde(default)]
+    pub others: Vec<Value>,
+}
+
+impl Row {
+    /// The profiles of all its servers, the main one first.
+    pub fn profiles(&self) -> impl Iterator<Item = &Value> {
+        std::iter::once(&self.profile).chain(&self.others)
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -51,7 +64,8 @@ pub fn rows(input: &str, countries: &[String]) -> Result<Vec<Row>, Problem> {
             if country::leading_flag(&text(config, "remarks")).as_deref() != Some(&code) {
                 continue;
             }
-            let Some(profile) = exit(config) else {
+            let mut profiles = exits(config).into_iter();
+            let Some(profile) = profiles.next() else {
                 continue;
             };
             let base = name(label, &code);
@@ -65,6 +79,7 @@ pub fn rows(input: &str, countries: &[String]) -> Result<Vec<Row>, Problem> {
                 name,
                 code: code.clone(),
                 profile,
+                others: profiles.collect(),
             });
         }
     }
@@ -204,9 +219,56 @@ fn is_placeholder(config: &Value) -> bool {
             || peer["port"].as_u64().unwrap_or(0) == 0)
 }
 
-/// The main exit without what the core does not take and does not need.
-fn exit(config: &Value) -> Option<Value> {
-    let mut exit = config["outbounds"][0].as_object()?.clone();
+/// The main exit, which is the first that leads to a server, and the ones that a balancer puts next to it.
+fn exits(config: &Value) -> Vec<Value> {
+    let all = config["outbounds"].as_array().into_iter().flatten();
+    let servers: Vec<&Value> = all.filter(|exit| is_server(exit)).collect();
+    let Some((main, profile)) = servers.first().and_then(|main| Some((*main, exit(main)?))) else {
+        return Vec::new();
+    };
+    let balancers: Vec<Vec<&str>> = config["routing"]["balancers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|balancer| {
+            let selector = balancer["selector"].as_array().into_iter().flatten();
+            selector.filter_map(Value::as_str).collect()
+        })
+        .collect();
+    // As in Xray, a selector is how the tags begin.
+    let picks = |balancer: &Vec<&str>, exit: &Value| {
+        let tag = exit["tag"].as_str().unwrap_or("");
+        balancer.iter().any(|start| tag.starts_with(start))
+    };
+    // Another balancer may be there for something else, say for the sites of one country.
+    let own = balancers.iter().any(|balancer| picks(balancer, main));
+    let mut known = HashSet::from([server::id(&profile)]);
+    let mut list = vec![profile];
+    for other in &servers[1..] {
+        let chosen = balancers
+            .iter()
+            .any(|balancer| picks(balancer, other) && (!own || picks(balancer, main)));
+        if !chosen || list.len() >= NODES {
+            continue;
+        }
+        if let Some(profile) = exit(other)
+            && known.insert(server::id(&profile))
+        {
+            list.push(profile);
+        }
+    }
+    list
+}
+
+/// Whether an exit leads to a server and not to the internet, to nowhere or to the core itself.
+fn is_server(exit: &Value) -> bool {
+    let protocol = exit["protocol"].as_str().unwrap_or("");
+    !matches!(protocol, "" | "freedom" | "blackhole" | "dns" | "loopback")
+}
+
+/// An exit without what the core does not take and does not need.
+fn exit(exit: &Value) -> Option<Value> {
+    let mut exit = exit.as_object()?.clone();
     if exit.get("mux").is_some_and(|mux| mux["enabled"] == false) {
         exit.remove("mux");
     }
@@ -427,6 +489,63 @@ mod tests {
         let exit = &exits[0];
         assert!(exit["mux"].is_null() && exit["streamSettings"]["tcpSettings"].is_null());
         assert!(exit["streamSettings"]["realitySettings"]["show"].is_null());
+    }
+
+    #[test]
+    fn a_balancer_gives_a_location_more_servers() {
+        let node = |tag: &str, address: &str| {
+            let mut exit = profile("")["outbounds"][0].clone();
+            exit["tag"] = json!(tag);
+            exit["settings"]["vnext"][0]["address"] = json!(address);
+            exit
+        };
+        let addresses = |balancers: Value| {
+            let mut config = profile("🇩🇪 Berlin");
+            config["routing"]["balancers"] = balancers;
+            config["outbounds"] = json!([
+                node("proxy", "a.example.org"),
+                node("proxy-2", "b.example.org"),
+                { "tag": "proxy-direct", "protocol": "freedom" },
+                // The same server twice, and one for something else.
+                node("proxy-3", "b.example.org"),
+                node("ru", "c.example.org"),
+                node("proxy-4", "d.example.org"),
+            ]);
+            let row = rows(&config.to_string(), &codes(&["DE"]))
+                .unwrap()
+                .remove(0);
+            let address = |profile: &Value| {
+                let peer = &profile["outbounds"][0]["settings"]["vnext"][0];
+                peer["address"].as_str().unwrap()[..1].to_owned()
+            };
+            row.profiles().map(address).collect::<String>()
+        };
+        let main = json!({ "tag": "main", "selector": ["proxy"] });
+        let russia = json!({ "tag": "russia", "selector": ["ru"] });
+        assert_eq!(addresses(json!([main, russia])), "abd");
+        // The main exit may be one that no balancer has.
+        assert_eq!(addresses(json!([{ "selector": ["proxy-"] }])), "abd");
+        // Without a balancer nobody has said that the others lead to the same place.
+        assert_eq!(addresses(json!([])), "a");
+        assert_eq!(addresses(json!("a")), "a");
+
+        let mut config = profile("🇩🇪 Berlin");
+        config["routing"]["balancers"] = json!([main]);
+        let many: Vec<_> = (0..40)
+            .map(|i| node("proxy", &format!("n{i}.org")))
+            .collect();
+        config["outbounds"] = json!(many);
+        let row = &rows(&config.to_string(), &codes(&["DE"])).unwrap()[0];
+        assert_eq!(row.profiles().count(), NODES);
+    }
+
+    #[test]
+    fn rows_of_an_older_version_are_read() {
+        let row: Row = serde_json::from_value(
+            json!({ "name": "Германия", "code": "DE", "profile": { "outbounds": [{}] } }),
+        )
+        .unwrap();
+        assert_eq!(row.profiles().count(), 1);
     }
 
     #[test]

@@ -10,7 +10,7 @@ use crate::{elevate, programs::Programs, system, words};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
@@ -25,7 +25,7 @@ use waevue_core::{
     api::{self, Challenge, Error, Release, Session, Subscription},
     history::History,
     routes::Draft,
-    server::{Resolver, candidates},
+    server::{self, Resolver, candidates},
     settings::{Ping, Settings},
     sha256,
     subscription::{self, Row},
@@ -79,7 +79,11 @@ struct Model {
     servers: Servers,
     /// Without an account: the countries of the service, nothing to connect to.
     preview: Vec<Entry>,
+    /// By `server::id`, as all that is known about single servers.
     pings: HashMap<String, i64>,
+    inspected: HashMap<String, Inspection>,
+    /// The servers that are being inspected.
+    inspecting: HashSet<String>,
     chain_ping: Option<i64>,
     error: Option<String>,
     loading: bool,
@@ -124,9 +128,41 @@ struct Servers {
     /// Of what was checked last time. The same text is not checked again.
     digest: String,
     rows: Vec<Row>,
-    /// The names of those that the chosen core does not take.
+    /// The servers that the chosen core does not take, by `server::id`.
     #[serde(default)]
-    refused: Vec<String>,
+    refused: HashSet<String>,
+}
+
+/// One of the servers of a location, ready to be taken.
+#[derive(Clone)]
+struct Node {
+    id: String,
+    /// The name and the country of the location.
+    name: String,
+    code: String,
+    profile: Value,
+}
+
+impl Node {
+    fn all(row: &Row) -> impl Iterator<Item = Node> {
+        row.profiles().map(|profile| Node {
+            id: server::id(profile),
+            name: row.name.clone(),
+            code: row.code.clone(),
+            profile: profile.clone(),
+        })
+    }
+}
+
+/// What the core has found out about a server.
+#[derive(Clone, Serialize, Deserialize)]
+struct Inspection {
+    ms: i64,
+    /// What the sites see.
+    ip: String,
+    country: String,
+    /// Whether addresses of IPv6 can be reached through it.
+    ipv6: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -157,6 +193,20 @@ struct Entry {
     ping: Option<i64>,
     /// The chosen core does not take this server.
     refused: bool,
+    /// Which of its servers is taken, None is the fastest one.
+    node: Option<String>,
+    nodes: Vec<NodeEntry>,
+}
+
+#[derive(Clone, Serialize)]
+struct NodeEntry {
+    id: String,
+    /// The protocol, the transport and the security.
+    method: [String; 3],
+    ping: Option<i64>,
+    refused: bool,
+    inspecting: bool,
+    found: Option<Inspection>,
 }
 
 #[derive(Clone, Serialize)]
@@ -371,12 +421,6 @@ impl App {
         self.model().zone = zone.clamp(-16 * 60, 16 * 60);
         self.poll().await;
         let model = self.model();
-        let entry = |row: &Row| Entry {
-            name: row.name.clone(),
-            code: row.code.clone(),
-            ping: model.pings.get(&row.name).copied(),
-            refused: model.servers.refused.contains(&row.name),
-        };
         let stale = |applied: &Settings| !applied.same_tunnel(&model.settings);
         let preview = model.session.is_none();
         let updates = &model.updates;
@@ -406,7 +450,8 @@ impl App {
             servers: if preview {
                 model.preview.clone()
             } else {
-                model.servers.rows.iter().map(entry).collect()
+                let rows = model.servers.rows.iter();
+                rows.map(|row| model.entry(row)).collect()
             },
             preview,
             chain_ping: model.chain_ping,
@@ -479,6 +524,8 @@ impl App {
                 code,
                 ping: None,
                 refused: false,
+                node: None,
+                nodes: Vec::new(),
             })
         });
         self.model().preview = entries.collect();
@@ -571,7 +618,9 @@ impl App {
         let rows = subscription::rows(&text, &subscription.countries).map_err(Failed::Problem)?;
         // Servers that no core has looked at are checked next time.
         let (refused, digest) = match refused(core, &rows).await {
-            Some(refused) if refused.len() == rows.len() => {
+            Some(refused)
+                if (rows.iter().flat_map(Node::all)).all(|node| refused.contains(&node.id)) =>
+            {
                 return Err(Error::new(422, "UNSUPPORTED").into());
             }
             Some(refused) => (refused, digest),
@@ -587,14 +636,8 @@ impl App {
 
         let app = self.clone();
         spawn_blocking(move || {
-            let profiles: Vec<Value> = app
-                .model()
-                .servers
-                .rows
-                .iter()
-                .map(|row| row.profile.clone())
-                .collect();
-            app.resolver.learn(profiles.iter());
+            let rows = app.model().servers.rows.clone();
+            app.resolver.learn(rows.iter().flat_map(Row::profiles));
         });
         Ok(())
     }
@@ -689,17 +732,17 @@ impl App {
             self.model().error = Some(text);
             return Ok(());
         }
-        let (rows, chain, core, ping) = {
+        let (nodes, chain, core, ping) = {
             let mut model = self.model();
-            let rows = model.accepted();
-            if model.measuring || rows.is_empty() {
+            let nodes = model.accepted();
+            if model.measuring || nodes.is_empty() {
                 return Ok(());
             }
             model.measuring = true;
             model.pings.clear();
             model.chain_ping = None;
             let chain = model.hops();
-            (rows, chain, model.settings.core, model.settings.ping)
+            (nodes, chain, model.settings.core, model.settings.ping)
         };
         let places = Arc::new(Semaphore::new(match ping {
             Ping::Proxy => 4,
@@ -708,15 +751,15 @@ impl App {
         }));
         let direct = ping == Ping::Direct;
         let mut tasks = JoinSet::new();
-        for row in rows {
+        for node in nodes {
             let (app, places) = (self.clone(), places.clone());
             tasks.spawn(async move {
                 let _place = places.acquire_owned().await;
-                let ms = match app.prepare(&row).await? {
+                let ms = match app.prepare(&node).await? {
                     Some(profile) => probe(core, &profile, direct).await?,
                     None => -1,
                 };
-                app.model().pings.insert(row.name.clone(), ms);
+                app.model().pings.insert(node.id, ms);
                 Ok(())
             });
         }
@@ -740,19 +783,69 @@ impl App {
         result
     }
 
-    async fn prepare(self: &Arc<Self>, row: &Row) -> Outcome<Option<Value>> {
-        let (app, profile) = (self.clone(), row.profile.clone());
+    /// Finds out what the servers of a location are good for, also those that are not taken now.
+    pub async fn inspect(self: &Arc<Self>, name: String) -> Outcome {
+        self.ensure_service().await?;
+        let (core, nodes) = {
+            let mut model = self.model();
+            let mut nodes: Vec<Node> = Node::all(model.row(&name)?).collect();
+            nodes.retain(|node| {
+                !model.servers.refused.contains(&node.id)
+                    && model.inspecting.insert(node.id.clone())
+            });
+            (model.settings.core, nodes)
+        };
+        let places = Arc::new(Semaphore::new(3));
+        let mut tasks = JoinSet::new();
+        for node in nodes {
+            let (app, places) = (self.clone(), places.clone());
+            tasks.spawn(async move {
+                let _place = places.acquire_owned().await;
+                let found = app.look_at(core, &node).await;
+                let mut model = app.model();
+                model.inspecting.remove(&node.id);
+                let found = found?;
+                // The numbers in the list are all measured in one way.
+                if model.settings.ping != Ping::Direct {
+                    model.pings.insert(node.id.clone(), found.ms);
+                }
+                model.inspected.insert(node.id, found);
+                Ok(())
+            });
+        }
+        let mut result = Ok(());
+        while let Some(done) = tasks.join_next().await {
+            result = result.and(done.unwrap_or(Ok(())));
+        }
+        result
+    }
+
+    async fn look_at(self: &Arc<Self>, core: Core, node: &Node) -> Outcome<Inspection> {
+        let Some(profile) = self.prepare(node).await? else {
+            return Ok(Inspection {
+                ms: -1,
+                ip: String::new(),
+                country: String::new(),
+                ipv6: false,
+            });
+        };
+        let found = ask(Request::Inspect { core, profile }, 40).await?;
+        serde_json::from_value(found).map_err(|_| "Служба прислала неверный ответ".into())
+    }
+
+    async fn prepare(self: &Arc<Self>, node: &Node) -> Outcome<Option<Value>> {
+        let (app, profile) = (self.clone(), node.profile.clone());
         blocking(move || app.resolver.prepare(&profile)).await
     }
 
     /// The profile of servers one after another, the entry first.
-    async fn chain(self: &Arc<Self>, hops: &[Row]) -> Outcome<Value> {
+    async fn chain(self: &Arc<Self>, hops: &[Node]) -> Outcome<Value> {
         let mut outbounds = Vec::new();
-        for row in hops {
-            let mut profile = self.prepare(row).await?.ok_or_else(|| {
+        for node in hops {
+            let mut profile = self.prepare(node).await?.ok_or_else(|| {
                 format!(
                     "Адрес сервера «{}» не найден. Проверьте интернет или уберите его из цепочки.",
-                    row.name
+                    node.name
                 )
             })?;
             outbounds.push(profile["outbounds"][0].take());
@@ -772,12 +865,12 @@ impl App {
 
     /// Connects, or takes a running tunnel over to the server that is chosen now.
     pub async fn connect(self: &Arc<Self>) -> Outcome {
-        self.raise(false, true).await
+        self.raise(false, true, None).await
     }
 
     /// Makes the running tunnel anew, with the settings as they are now.
     pub async fn reconnect(self: &Arc<Self>) -> Outcome {
-        self.raise(true, true).await
+        self.raise(true, true, None).await
     }
 
     /// Connects by itself after the start. The user goes first: any wish of theirs ends the attempts.
@@ -793,14 +886,15 @@ impl App {
             }
             // The service of an installed app comes by itself; the one of a portable app has to be asked for.
             let found = self.poll().await != Phase::Off;
-            if found || self.raise(false, self.portable).await.is_ok() {
+            if found || self.raise(false, self.portable, None).await.is_ok() {
                 return;
             }
         }
     }
 
-    /// `ask` tells whether the system may ask the user for the rights to start the service.
-    async fn raise(self: &Arc<Self>, anew: bool, ask: bool) -> Outcome {
+    /// `ask` tells whether the system may ask the user for the rights to start the service. `within` is the
+    /// location that the automatic choice is made in, if not in all of them.
+    async fn raise(self: &Arc<Self>, anew: bool, ask: bool, within: Option<&str>) -> Outcome {
         self.model().error = None;
         let wish = self.new_wish();
         let result = if ask {
@@ -809,7 +903,7 @@ impl App {
             Ok(())
         };
         let result = match result {
-            Ok(()) => self.reach(wish, anew).await,
+            Ok(()) => self.reach(wish, anew, within).await,
             Err(text) => Err(text),
         };
         {
@@ -850,10 +944,10 @@ impl App {
         self.follow().await
     }
 
-    async fn reach(self: &Arc<Self>, wish: u64, anew: bool) -> Outcome {
+    async fn reach(self: &Arc<Self>, wish: u64, anew: bool, within: Option<&str>) -> Outcome {
         let _turn = self.change.lock().await;
         self.poll().await;
-        let (settings, rows, running) = {
+        let (settings, mut nodes, running) = {
             let mut model = self.model();
             match model.trouble {
                 None => {}
@@ -867,7 +961,10 @@ impl App {
             let running = (model.phase() == Phase::On).then_some(model.status.core);
             (model.settings.clone(), model.accepted(), running)
         };
-        let (server, profile) = self.target(&settings, rows).await?;
+        if let Some(name) = within {
+            nodes.retain(|node| node.name == name);
+        }
+        let (server, profile) = self.target(&settings, nodes).await?;
         let is_current = || self.model().wish == wish;
         if !is_current() {
             return Ok(());
@@ -907,59 +1004,74 @@ impl App {
     async fn target(
         self: &Arc<Self>,
         settings: &Settings,
-        rows: Vec<Row>,
+        nodes: Vec<Node>,
     ) -> Outcome<(Server, Value)> {
         if settings.chained {
             let hops = self.model().hops()?;
             let profile = self.chain(&hops).await?;
-            let names: Vec<_> = hops.iter().map(|row| row.name.as_str()).collect();
+            let join = |part: fn(&Node) -> &str, by| {
+                let parts: Vec<_> = hops.iter().map(part).collect();
+                parts.join(by)
+            };
             let server = Server {
-                name: names.join(" → "),
-                code: hops.last().map(|row| row.code.clone()).unwrap_or_default(),
+                name: join(|node| &node.name, " → "),
+                code: hops.last().map(|n| n.code.clone()).unwrap_or_default(),
+                node: join(|node| &node.id, " "),
             };
             return Ok((server, profile));
         }
-        let (row, profile) = match &settings.server {
+        let (node, profile) = match &settings.server {
             Some(name) => {
-                let row = self.model().usable(name)?;
-                let profile = self.prepare(&row).await?.ok_or(
-                    "Адрес сервера не найден. Проверьте интернет или выберите другой сервер.",
-                )?;
-                (row, profile)
+                let mut nodes = self.model().usable(name)?;
+                let found = match nodes.len() {
+                    1 => None,
+                    _ => self.fastest(settings.core, &nodes).await?,
+                };
+                if let Some(found) = found {
+                    found
+                } else {
+                    let node = nodes.swap_remove(0);
+                    let profile = self.prepare(&node).await?.ok_or(
+                        "Адрес сервера не найден. Проверьте интернет или выберите другой сервер.",
+                    )?;
+                    (node, profile)
+                }
             }
             None => self
-                .fastest(settings.core, rows)
+                .fastest(settings.core, &nodes)
                 .await?
                 .ok_or("Ни один сервер не ответил. Проверьте интернет.")?,
         };
         let server = Server {
-            name: row.name,
-            code: row.code,
+            name: node.name,
+            code: node.code,
+            node: node.id,
         };
         Ok((server, profile))
     }
 
-    /// The fastest of the first three servers that answer. After nine seconds no more are waited for.
+    /// The fastest of the first three servers that answer. After nine seconds no more are waited for, and a
+    /// second after the first answer neither: whoever is slower than that is not the fastest.
     async fn fastest(
         self: &Arc<Self>,
         core: Core,
-        rows: Vec<Row>,
-    ) -> Outcome<Option<(Row, Value)>> {
+        nodes: &[Node],
+    ) -> Outcome<Option<(Node, Value)>> {
         let order = {
             let model = self.model();
-            let list: Vec<_> = rows
+            let list: Vec<_> = nodes
                 .iter()
-                .map(|row| (model.pings.get(&row.name).copied(), &row.profile))
+                .map(|node| (model.pings.get(&node.id).copied(), &node.profile))
                 .collect();
             candidates(&list)
         };
         let places = Arc::new(Semaphore::new(3));
         let mut tasks = JoinSet::new();
         for i in order {
-            let (app, row, places) = (self.clone(), rows[i].clone(), places.clone());
+            let (app, node, places) = (self.clone(), nodes[i].clone(), places.clone());
             tasks.spawn(async move {
                 let _place = places.acquire_owned().await;
-                let profile = app.prepare(&row).await?;
+                let profile = app.prepare(&node).await?;
                 let ms = match &profile {
                     Some(profile) => probe(core, profile, false).await?,
                     None => -1,
@@ -967,26 +1079,28 @@ impl App {
                 let mut model = app.model();
                 // The numbers in the list are all measured in one way.
                 if model.settings.ping != Ping::Direct {
-                    model.pings.insert(row.name.clone(), ms);
+                    model.pings.insert(node.id.clone(), ms);
                 }
-                Ok::<_, String>((ms, row, profile))
+                Ok::<_, String>((ms, node, profile))
             });
         }
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(9);
-        let mut good: Vec<(i64, Row, Value)> = Vec::new();
+        let after = |seconds| tokio::time::Instant::now() + Duration::from_secs(seconds);
+        let mut deadline = after(9);
+        let mut good: Vec<(i64, Node, Value)> = Vec::new();
         while good.len() < 3
             && let Ok(Some(done)) = timeout_at(deadline, tasks.join_next()).await
         {
-            if let Ok(Ok((ms, row, Some(profile)))) = done
+            if let Ok(Ok((ms, node, Some(profile)))) = done
                 && ms > 0
             {
-                good.push((ms, row, profile));
+                good.push((ms, node, profile));
+                deadline = deadline.min(after(1));
             }
         }
         Ok(good
             .into_iter()
             .min_by_key(|server| server.0)
-            .map(|(_, row, profile)| (row, profile)))
+            .map(|(_, node, profile)| (node, profile)))
     }
 
     /// Sees to it that a service of this version runs. Does nothing when there is one.
@@ -1117,36 +1231,91 @@ impl Model {
         self.status.server.as_ref()
     }
 
-    /// The servers that the chosen core takes.
-    fn accepted(&self) -> Vec<Row> {
-        let Servers { rows, refused, .. } = &self.servers;
-        rows.iter()
-            .filter(|row| !refused.contains(&row.name))
-            .cloned()
-            .collect()
+    fn row(&self, name: &str) -> Outcome<&Row> {
+        let row = self.servers.rows.iter().find(|row| row.name == name);
+        row.ok_or_else(|| format!("Сервера «{name}» больше нет в списке. Выберите другой."))
     }
 
-    fn usable(&self, name: &str) -> Outcome<Row> {
-        let row = self.servers.rows.iter().find(|row| row.name == name);
-        let row =
-            row.ok_or_else(|| format!("Сервера «{name}» больше нет в списке. Выберите другой."))?;
-        if self.servers.refused.iter().any(|other| other == name) {
+    /// The servers of a location to take one from: the one that the user has chosen, if it is still there
+    /// and the core takes it, or all that the core takes.
+    fn nodes(&self, row: &Row) -> Vec<Node> {
+        let mut nodes: Vec<Node> = Node::all(row)
+            .filter(|node| !self.servers.refused.contains(&node.id))
+            .collect();
+        if let Some(chosen) = self.settings.nodes.get(&row.name)
+            && let Some(i) = nodes.iter().position(|node| node.id == *chosen)
+        {
+            nodes = vec![nodes.swap_remove(i)];
+        }
+        nodes
+    }
+
+    /// All servers that may be taken.
+    fn accepted(&self) -> Vec<Node> {
+        let rows = self.servers.rows.iter();
+        rows.flat_map(|row| self.nodes(row)).collect()
+    }
+
+    /// The servers of a location that may be taken, at least one.
+    fn usable(&self, name: &str) -> Outcome<Vec<Node>> {
+        let nodes = self.nodes(self.row(name)?);
+        if nodes.is_empty() {
             return Err(format!(
                 "Выбранное ядро не поддерживает сервер «{name}». Выберите другой сервер или ядро."
             ));
         }
-        Ok(row.clone())
+        Ok(nodes)
     }
 
-    /// The servers of the chain, the entry first.
-    fn hops(&self) -> Outcome<Vec<Row>> {
+    /// The ping of the server that answers first, -1 when none does, None when nobody has asked.
+    fn ping(&self, nodes: &[Node]) -> Option<i64> {
+        let pings = || nodes.iter().filter_map(|node| self.pings.get(&node.id));
+        let best = pings().filter(|ms| **ms > 0).min();
+        best.or_else(|| pings().next()).copied()
+    }
+
+    /// A location as the page shows it.
+    fn entry(&self, row: &Row) -> Entry {
+        let taken = self.nodes(row);
+        let chosen = self.settings.nodes.get(&row.name);
+        let entry = |node: Node| NodeEntry {
+            method: server::method(&node.profile),
+            ping: self.pings.get(&node.id).copied(),
+            refused: self.servers.refused.contains(&node.id),
+            inspecting: self.inspecting.contains(&node.id),
+            found: self.inspected.get(&node.id).cloned(),
+            id: node.id,
+        };
+        Entry {
+            name: row.name.clone(),
+            code: row.code.clone(),
+            ping: self.ping(&taken),
+            refused: taken.is_empty(),
+            node: chosen
+                .filter(|id| taken.iter().any(|node| node.id == **id))
+                .cloned(),
+            nodes: Node::all(row).map(entry).collect(),
+        }
+    }
+
+    /// The servers of the chain, the entry first. Of a location it is the one that was the fastest when
+    /// they were measured: how fast it is behind other servers is not known anyway.
+    fn hops(&self) -> Outcome<Vec<Node>> {
         if self.settings.chain.len() < 2 {
             return Err("Сначала соберите цепочку серверов".into());
         }
         self.settings
             .chain
             .iter()
-            .map(|name| self.usable(name))
+            .map(|name| {
+                let mut nodes = self.usable(name)?;
+                nodes.sort_by_key(|node| match self.pings.get(&node.id) {
+                    Some(ms) if *ms > 0 => *ms,
+                    Some(_) => i64::MAX,
+                    None => i64::MAX - 1,
+                });
+                Ok(nodes.swap_remove(0))
+            })
             .collect()
     }
 }
@@ -1180,17 +1349,17 @@ async fn probe(core: Core, profile: &Value, direct: bool) -> Outcome<i64> {
     Ok(ask(request, 20).await?.as_i64().unwrap_or(-1))
 }
 
-/// The names of the servers that the core does not take. None when there is nobody to ask.
-async fn refused(core: Core, rows: &[Row]) -> Option<Vec<String>> {
-    let profiles: Vec<Value> = rows
-        .iter()
-        .map(|row| Resolver::sample(&row.profile).unwrap_or_else(|| json!({})))
+/// The servers that the core does not take. None when there is nobody to ask.
+async fn refused(core: Core, rows: &[Row]) -> Option<HashSet<String>> {
+    let all = || rows.iter().flat_map(Row::profiles);
+    let profiles: Vec<Value> = all()
+        .map(|profile| Resolver::sample(profile).unwrap_or_else(|| json!({})))
         .collect();
     let answer = ask(Request::Check { core, profiles }, 60).await.ok()?;
     let accepted: Vec<bool> = serde_json::from_value(answer).ok()?;
     let mut accepted = accepted.into_iter();
-    let refused = rows.iter().filter(|_| accepted.next() != Some(true));
-    Some(refused.map(|row| row.name.clone()).collect())
+    let refused = all().filter(|_| accepted.next() != Some(true));
+    Some(refused.map(server::id).collect())
 }
 
 /// The routing document of the settings, checked by the core.
@@ -1209,6 +1378,62 @@ async fn routes(settings: &Settings) -> Outcome<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A location with servers at these ports.
+    fn location(name: &str, ports: &[u16]) -> Row {
+        let mut profiles = ports.iter().map(|port| {
+            json!({ "outbounds": [{ "protocol": "vless", "settings": { "vnext": [{ "address": "a.example.org", "port": port }] },
+                "streamSettings": { "network": "xhttp", "security": "reality" } }] })
+        });
+        Row {
+            name: name.into(),
+            code: "DE".into(),
+            profile: profiles.next().unwrap(),
+            others: profiles.collect(),
+        }
+    }
+
+    #[test]
+    fn servers_of_a_location() {
+        let row = location("Берлин", &[1, 2, 3]);
+        let ids: Vec<String> = row.profiles().map(server::id).collect();
+        let mut model = Model::default();
+        model.servers.rows = vec![row.clone(), location("Париж", &[4])];
+        let taken = |model: &Model| -> Vec<usize> {
+            let nodes = model.usable("Берлин").unwrap_or_default();
+            let place = |node: &Node| ids.iter().position(|id| *id == node.id).unwrap();
+            nodes.iter().map(place).collect()
+        };
+        assert_eq!(taken(&model), [0, 1, 2]);
+        assert_eq!(model.accepted().len(), 4);
+        assert!(model.entry(&row).ping.is_none() && model.usable("Рим").is_err());
+
+        // The location is as fast as its fastest server, and a chain goes through that one.
+        for (id, ms) in ids.iter().zip([90, -1, 40]) {
+            model.pings.insert(id.clone(), ms);
+        }
+        model.settings.chain = vec!["Париж".into(), "Берлин".into()];
+        let entry = model.entry(&row);
+        assert!(entry.ping == Some(40) && entry.node.is_none() && !entry.refused);
+        assert_eq!(entry.nodes[1].method, ["vless", "xhttp", "reality"]);
+        assert_eq!(model.hops().unwrap()[1].id, ids[2]);
+
+        // The choice of the user, which gives way when the core does not take it or it is gone.
+        model.settings.nodes.insert("Берлин".into(), ids[1].clone());
+        let entry = model.entry(&row);
+        assert!(entry.ping == Some(-1) && entry.node.as_ref() == Some(&ids[1]));
+        assert_eq!(taken(&model), [1]);
+        model.servers.refused.insert(ids[1].clone());
+        assert_eq!(taken(&model), [0, 2]);
+        let entry = model.entry(&row);
+        assert!(entry.node.is_none() && entry.nodes[1].refused && !entry.refused);
+        model.settings.nodes.insert("Берлин".into(), "gone".into());
+        assert_eq!(taken(&model), [0, 2]);
+
+        model.servers.refused.extend(ids.iter().cloned());
+        assert!(model.usable("Берлин").is_err() && model.entry(&row).refused);
+        assert_eq!(model.accepted().len(), 1);
+    }
 
     /// A portable app without a service of its own version starts one. WAEVUE_TEST_PORTABLE is its folder.
     #[tokio::test(flavor = "multi_thread")]
@@ -1241,22 +1466,25 @@ mod tests {
         let profiles: Vec<Value> = serde_json::from_slice(&profiles).unwrap();
         let mut dead = profiles[0].clone();
         dead["outbounds"][0]["settings"]["vnext"][0]["port"] = json!(9);
-        let row = |name: &str, code: &str, profile: &Value| Row {
+        let row = |name: &str, code: &str, profiles: &[&Value]| Row {
             name: name.into(),
             code: code.into(),
-            profile: profile.clone(),
+            profile: profiles[0].clone(),
+            others: profiles[1..].iter().map(|p| (*p).clone()).collect(),
         };
         let rows = vec![
-            row("Dead", "FR", &dead),
-            row("One", "DE", &profiles[0]),
-            row("Two", "FI", &profiles[1]),
+            row("Dead", "FR", &[&dead]),
+            row("One", "DE", &[&profiles[0]]),
+            row("Two", "FI", &[&profiles[1]]),
+            row("All", "SE", &[&dead, &profiles[0], &profiles[1]]),
         ];
+        let [dead, one, two] = [&dead, &profiles[0], &profiles[1]].map(server::id);
         let cores = match std::env::var("WAEVUE_TEST_CORE").as_deref() {
             Ok("mihomo") => [Core::Mihomo, Core::Xray],
             _ => [Core::Xray, Core::Mihomo],
         };
         for core in cores {
-            assert_eq!(refused(core, &rows).await, Some(Vec::new()));
+            assert_eq!(refused(core, &rows).await, Some(HashSet::new()));
         }
 
         let folder = std::env::temp_dir().join(format!("waevue-app-{}", std::process::id()));
@@ -1268,6 +1496,7 @@ mod tests {
         app.model().servers.rows = rows;
         app.model().settings.core = cores[0];
         let running = async || app.view(0).await.status.server.unwrap().name;
+        let node = async || app.view(0).await.status.server.unwrap().node;
         let exit = async || {
             for _ in 0..60 {
                 if let Some(exit) = app.view(0).await.exit {
@@ -1296,6 +1525,26 @@ mod tests {
         app.select(Some(other.into())).await.unwrap();
         assert_eq!(running().await, other);
 
+        // A location with several servers: one that answers, the one that is chosen, what they can do.
+        app.select(Some("All".into())).await.unwrap();
+        assert!(running().await == "All" && node().await != dead);
+        for id in [&two, &one] {
+            app.choose_node("All".into(), Some(id.clone()))
+                .await
+                .unwrap();
+            assert_eq!(node().await, *id);
+        }
+        exit().await;
+        app.inspect("All".into()).await.unwrap();
+        {
+            let model = app.model();
+            let found = |id| &model.inspected[id];
+            assert!(found(&one).ms > 0 && !found(&one).ip.is_empty() && found(&two).ms > 0);
+            assert!(found(&dead).ms == -1 && model.inspecting.is_empty());
+        }
+        let unknown = app.choose_node("All".into(), Some("unknown".into()));
+        assert!(unknown.await.is_err() && node().await == one);
+
         // One after another, and what goes through them.
         let chain = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
         app.set_chain(chain(&["One", "Two"])).await.unwrap();
@@ -1304,7 +1553,7 @@ mod tests {
         app.measure().await.unwrap();
         {
             let model = app.model();
-            assert!(model.pings["Dead"] == -1 && model.pings["One"] > 0);
+            assert!(model.pings[&dead] == -1 && model.pings[&one] > 0);
             assert!(model.chain_ping.is_some_and(|ms| ms > 0));
         }
         let apps = app.apps().await.unwrap();

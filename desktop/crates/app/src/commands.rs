@@ -20,6 +20,8 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         disconnect,
         reconnect,
         select,
+        choose_node,
+        inspect,
         set_chain,
         choose_chain,
         delete_chain,
@@ -89,6 +91,18 @@ async fn reconnect(app: Shared<'_>) -> Outcome {
 #[tauri::command]
 async fn select(app: Shared<'_>, name: Option<String>) -> Outcome {
     app.select(name).await
+}
+
+/// Takes one of the servers of a location, or the fastest.
+#[tauri::command]
+async fn choose_node(app: Shared<'_>, name: String, node: Option<String>) -> Outcome {
+    app.choose_node(name, node).await
+}
+
+/// Finds out what the servers of a location are good for. The state has the answers as they come.
+#[tauri::command]
+async fn inspect(app: Shared<'_>, name: String) -> Outcome {
+    app.inspect(name).await
 }
 
 #[tauri::command]

@@ -1,6 +1,7 @@
 // The servers next to the connection, and the chain of several of them.
 
-import { $, act, ask, current, currentPage, el, flag, icon, iconButton, invoke, onPage, onView, parts, show, update } from './state.js';
+import { $, act, ask, current, currentPage, el, flag, icon, iconButton, invoke, onPage, onView, parts, plural, show, update } from './state.js';
+import { openLocation } from './location.js';
 
 function row({ name, picture, title, note, ms, on, disabled, choose }) {
   const ping = el('em', { textContent: ms == null ? '' : ms > 0 ? `${ms} мс` : 'нет ответа', className: ms > 0 ? ms < 150 ? 'good' : '' : 'bad' });
@@ -12,6 +13,14 @@ function row({ name, picture, title, note, ms, on, disabled, choose }) {
 function path(names) {
   const flags = names.map((name) => flag(current().servers.find((server) => server.name === name)?.code ?? ''));
   return (flags.length > 5 ? [flags[0], `+${flags.length - 2}`, flags.at(-1)] : flags).join(' → ');
+}
+
+/** The city, and which of the servers of the location is taken when there are several. */
+function about({ name, refused, node, nodes }) {
+  if (refused) return 'Не поддерживается ядром';
+  const servers = nodes.length < 2 ? '' : node == null
+    ? `${nodes.length}\u00a0${plural(nodes.length, 'сервер', 'сервера', 'серверов')}` : `сервер\u00a0${nodes.findIndex(({ id }) => id === node) + 1}`;
+  return [parts(name)[1], servers].filter(Boolean).join(' · ');
 }
 
 let drawn = '';
@@ -27,12 +36,14 @@ onView(({ servers, settings, preview, loading, measuring, chain_ping: chainPing 
   drawn = next;
   const focused = document.activeElement?.dataset.server;
   const rows = servers.map((server) => {
-    const [country, city] = parts(server.name);
-    return row({
-      name: server.name, picture: flag(server.code), title: country, note: server.refused ? 'Не поддерживается ядром' : city, ms: server.ping,
+    const line = row({
+      name: server.name, picture: flag(server.code), title: parts(server.name)[0], note: about(server), ms: server.ping,
       on: !preview && !settings.chained && server.name === settings.server, disabled: preview || server.refused,
       choose: () => act('select', { name: server.name }),
     });
+    if (preview) return line;
+    line.title = server.name;
+    return el('div', { className: 'with-edit' }, line, iconButton('settings', `Настроить: ${server.name}`, () => openLocation(server.name)));
   });
   if (!preview && servers.length) {
     if (settings.chain.length > 1) {

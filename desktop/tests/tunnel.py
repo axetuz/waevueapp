@@ -130,6 +130,8 @@ check('a ping without a tunnel', call('probe', core=core, profile=profiles[0], d
 # As on the phones, Xray does not ping private addresses, and the servers of this test have such.
 direct = call('probe', core=core, profile=profiles[0], direct=True).get('Ok')
 check('a ping of the server itself', direct == -1 if core == 'xray' else direct > 0, direct)
+found = call('inspect', core=core, profile=profiles[0])['Ok']
+check('a server is inspected', found['ms'] > 0 and found['ip'] and isinstance(found['ipv6'], bool), found)
 check('a ping through two servers', call('probe', core=core, profile=chain, direct=False).get('Ok', -1) > 0)
 check('rules', call('rules', rules=['a.org', '10.0.0.0/8', '?', 'geosite:nope']) == {'Ok': [1, 2, 0, -1]})
 check('categories', '\nsite\tgoogle\t' in call('geo')['Ok'])
@@ -151,6 +153,8 @@ check('sites open', site() == '200')
 check('traffic is counted', call('status')['Ok']['down'] > 0)
 info = call('info')['Ok']
 check('the exit is known', info['ms'] > 0 and info['ip'] and info['other'] == '', info)
+found = call('inspect', core=core, profile=profiles[1])['Ok']
+check('another server is inspected past the tunnel', found['ms'] > 0 and found['ip'], found)
 check('Russian sites are blocked', site('https://ya.ru', 4) == '000')
 check('advertising is blocked', site('https://doubleclick.net', 4) == '000')
 check('no second tunnel', 'Err' in call('connect', **tunnel(profiles[0])))

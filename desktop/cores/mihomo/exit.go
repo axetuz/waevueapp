@@ -193,6 +193,16 @@ func probe(profile []byte) int {
 	return ms
 }
 
+// inspect finds out what a server is good for, without a tunnel or past it.
+func inspect(profile []byte) kit.Inspection {
+	exit, err := newExit(profile)
+	if err != nil {
+		return kit.Inspection{Exit: kit.Exit{Ms: -1}}
+	}
+	defer exit.close()
+	return kit.Inspect(exit.dial)
+}
+
 // ping measures the way to the server itself, of a chain to its entry, past the tunnel. A server that only
 // speaks UDP is measured through the proxy.
 func ping(profile []byte) int {

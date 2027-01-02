@@ -157,6 +157,10 @@ func TestRequests(t *testing.T) {
 			t.Errorf("%s: %v %v", cmd, got, err)
 		}
 	}
+	// Without a server there is nothing to find out.
+	if got, err := handle(&kit.Request{Cmd: "inspect", Profile: json.RawMessage("{}")}); err != nil || got != (kit.Inspection{Exit: kit.Exit{Ms: -1}}) {
+		t.Error("inspect:", got, err)
+	}
 	for _, cmd := range []string{"", "RunCore", "switch", "info"} {
 		if _, err := handle(&kit.Request{Cmd: cmd, Profile: profile}); err == nil {
 			t.Errorf("%q was accepted without a tunnel", cmd)
