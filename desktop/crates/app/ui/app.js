@@ -13,6 +13,7 @@ import './account.js';
 import './log.js';
 
 const move = plasma($('plasma'));
+const SPEEDS = { slow: .5, normal: 1, fast: 2 };
 
 /** Two lines of a heading, the first one grey. One line alone is white. */
 function heading(element, first, second) {
@@ -62,7 +63,8 @@ onView((view) => {
       : exit.other ? `Сервер не отвечает. Соединение идёт через «${exit.other}»: если это другой VPN, отключите его.` : 'Сервер не отвечает. Выберите другой.'
     : view.signed_in && servers.length && !busy ? consent(view) : '';
   document.querySelector('.hero').classList.toggle('on', on);
-  move(settings.animations && (on || busy));
+  const waves = settings.waves === 'always' || settings.waves === 'connected' && (on || busy);
+  move(settings.animations && waves ? SPEEDS[settings.waves_speed] : 0);
 
   const power = $('power');
   power.classList.toggle('secondary', on || busy);

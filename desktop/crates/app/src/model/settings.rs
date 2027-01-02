@@ -26,6 +26,8 @@ const OPEN: &[&str] = &[
     "close",
     "hidden",
     "animations",
+    "waves",
+    "waves_speed",
     "updates",
 ];
 
@@ -230,13 +232,17 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use waevue_core::settings::{Speed, Waves};
 
     #[test]
     fn changes() {
         let change = |changes: Value| merge(&Settings::default(), changes.as_object().unwrap());
         let new = change(json!({ "mask": 6, "core": "mihomo", "updates": false })).unwrap();
         assert!(new.mask == 6 && new.core == waevue_ipc::Core::Mihomo && !new.updates);
+        let new = change(json!({ "waves": "connected", "waves_speed": "fast" })).unwrap();
+        assert!(new.waves == Waves::Connected && new.waves_speed == Speed::Fast);
         for bad in [
+            json!({ "waves": "sometimes" }),
             json!({ "server": "a" }),
             json!({ "apps": [] }),
             json!({ "mask": "a" }),

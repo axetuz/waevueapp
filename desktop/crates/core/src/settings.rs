@@ -39,6 +39,9 @@ pub struct Settings {
     /// Whether an app that the system has started shows no window.
     pub hidden: bool,
     pub animations: bool,
+    /// When the background of the first screen moves. Without `animations` it never does.
+    pub waves: Waves,
+    pub waves_speed: Speed,
     /// Whether the app looks for a new version by itself.
     pub updates: bool,
 }
@@ -71,6 +74,23 @@ pub enum Close {
     #[serde(alias = "vpn")]
     Tray,
     Quit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Waves {
+    Always,
+    /// While the VPN is on or being turned on.
+    Connected,
+    Never,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Speed {
+    Slow,
+    Normal,
+    Fast,
 }
 
 /// The rules of the user, one on a line, see routes.rs.
@@ -113,6 +133,8 @@ impl Default for Settings {
             close: Close::Tray,
             hidden: false,
             animations: true,
+            waves: Waves::Always,
+            waves_speed: Speed::Normal,
             updates: true,
         }
     }
@@ -362,6 +384,7 @@ mod tests {
         let mut new = Settings {
             server: Some("a".into()),
             animations: false,
+            waves: Waves::Never,
             servers: vec!["8.8.8.8".into()],
             ..old.clone()
         };

@@ -40,6 +40,7 @@ $('autostart').addEventListener('change', async () => {
   await update();
 });
 $('reset-layout').addEventListener('click', resetLayout);
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 const STRICT = {
   xray: 'Локальная сеть остаётся доступной. Может мешать виртуальным машинам, WSL и другим VPN.',
@@ -97,6 +98,9 @@ onView((view) => {
   $('autostart').disabled = autostart == null;
   $('autostart-note').textContent = portable ? 'Недоступно в портативной версии' : '';
   document.querySelector('[data-set="hidden"]').disabled = !autostart;
+  $('animations-note').textContent = still.matches ? 'Выключены в настройках системы' : '';
+  document.querySelector('[data-set="waves"]').disabled = still.matches || !settings.animations;
+  document.querySelector('[data-set="waves_speed"]').disabled = still.matches || !settings.animations || settings.waves === 'never';
   $('interface').textContent = INTERFACES[system];
   $('strict').hidden = system !== 'windows';
   $('strict-note').textContent = STRICT[settings.core];

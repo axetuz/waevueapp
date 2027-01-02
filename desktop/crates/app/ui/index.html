@@ -210,7 +210,9 @@
         <label><span>При закрытии окна</span><select data-set="close"><option value="tray">Свернуть в трей</option><option value="quit">Отключить VPN и выйти</option></select></label>
         <label><span>Обновлять список серверов</span><select data-set="refresh" data-number><option value="15">Каждые 15 минут</option><option value="60">Каждый час</option><option value="360">Каждые 6 часов</option><option value="0">При запуске и вручную</option></select></label>
         <label><span>Измерять пинг</span><select data-set="ping"><option value="proxy">Через сервер, быстро</option><option value="each">Через сервер, по очереди</option><option value="direct">До самого сервера</option></select></label>
-        <label><span>Анимации</span><input type="checkbox" role="switch" data-set="animations"></label>
+        <label><span>Анимации<small id="animations-note"></small></span><input type="checkbox" role="switch" data-set="animations"></label>
+        <label><span>Движение фона на главном экране</span><select data-set="waves"><option value="always">Всегда</option><option value="connected">При включённом VPN</option><option value="never">Никогда</option></select></label>
+        <label><span>Скорость фона</span><select data-set="waves_speed"><option value="slow">Медленно</option><option value="normal">Обычно</option><option value="fast">Быстро</option></select></label>
         <div><span>Расположение панелей</span><button id="reset-layout" class="button secondary" type="button">Сбросить</button></div>
       </div>
 
