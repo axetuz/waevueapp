@@ -6,14 +6,19 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/xtls/xray-core/app/proxyman"
+	"github.com/xtls/xray-core/app/proxyman/outbound"
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/core"
+	"github.com/xtls/xray-core/features/dns/localdns"
+	features "github.com/xtls/xray-core/features/outbound"
 	"github.com/xtls/xray-core/features/stats"
 	"github.com/xtls/xray-core/transport/internet"
 )
@@ -89,6 +94,55 @@ func (d *routeDialer) Dial(ctx context.Context, src xnet.Address, dest xnet.Dest
 	return conn, err
 }
 
+// Xray has one list of exits for the whole process, that of the core which was made last, and a chain looks
+// for the way to its entry there. So that a ping does not cut off the chain of the tunnel, the cores share
+// this list of their hops instead.
+var (
+	sharedHops, _ = outbound.New(context.Background(), &proxyman.OutboundConfig{})
+	making        sync.Mutex
+)
+
+// newCore makes a core that leaves the others alone.
+func newCore(cfg *core.Config) (*core.Instance, error) {
+	making.Lock()
+	defer making.Unlock()
+	instance, err := core.New(cfg)
+	restoreLog()
+	// None of the cores has a DNS of its own.
+	internet.InitSystemDialer(localdns.New(), sharedHops)
+	if err != nil {
+		return nil, err
+	}
+	for _, handler := range exitsOf(instance) {
+		if err := shareHop(handler); err != nil {
+			closeCore(instance)
+			return nil, err
+		}
+	}
+	return instance, nil
+}
+
+func closeCore(instance *core.Instance) {
+	for _, handler := range exitsOf(instance) {
+		if strings.HasPrefix(handler.Tag(), hopTag) {
+			sharedHops.RemoveHandler(context.Background(), handler.Tag())
+		}
+	}
+	instance.Close()
+	restoreLog()
+}
+
+func exitsOf(instance *core.Instance) []features.Handler {
+	return instance.GetFeature(features.ManagerType()).(features.Manager).ListHandlers(context.Background())
+}
+
+func shareHop(handler features.Handler) error {
+	if !strings.HasPrefix(handler.Tag(), hopTag) {
+		return nil
+	}
+	return sharedHops.AddHandler(context.Background(), handler)
+}
+
 // A temporary core without inbounds. Returns the handshake time in ms or -1.
 func probe(raw []byte) int {
 	return probeConfigured(compileRouted(raw, 1400, false, nil))
@@ -107,16 +161,14 @@ func withTemporary(cfg *core.Config, targets endpoints, err error, work func(*co
 		return
 	}
 	cfg.Inbound = nil
-	instance, err := core.New(cfg)
-	restoreLog()
+	instance, err := newCore(cfg)
 	if err != nil {
 		return
 	}
 	holdProbe(targets, 1)
 	defer func() {
 		holdProbe(targets, -1)
-		instance.Close()
-		restoreLog()
+		closeCore(instance)
 	}()
 	if instance.Start() != nil {
 		return

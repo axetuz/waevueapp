@@ -43,7 +43,11 @@ func TestCascade(t *testing.T) {
 			t.Fatal(ep)
 		}
 	}
-	for i, want := range []string{"waevue-local-hop-1", "waevue-local-hop-0", ""} {
+	hop := strings.TrimSuffix(cfg.Outbound[0].Tag, "2")
+	if !strings.HasPrefix(hop, hopTag) {
+		t.Fatal("wrong exit")
+	}
+	for i, want := range []string{hop + "1", hop + "0", ""} {
 		out := cfg.Outbound[i]
 		v, err := out.SenderSettings.GetInstance()
 		if err != nil {
@@ -52,9 +56,6 @@ func TestCascade(t *testing.T) {
 		if got := v.(*proxyman.SenderConfig).StreamSettings.GetSocketSettings().GetDialerProxy(); got != want {
 			t.Fatalf("%s dials %s, expected %s", out.Tag, got, want)
 		}
-	}
-	if cfg.Outbound[0].Tag != "waevue-local-hop-2" {
-		t.Fatal("wrong exit")
 	}
 }
 

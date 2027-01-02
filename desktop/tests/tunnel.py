@@ -199,6 +199,8 @@ check('old connections are closed', ended(idle))
 check('sites open again', site() == '200')
 answer = call('switch', server=dict(name='Both', code='FR'), profile=chain)
 check('goes through two servers', answer == {'Ok': None} and site() == '200' and call('info')['Ok']['ms'] > 0, answer)
+pings = [call(cmd, core=core, profile=p, **more)['Ok'] for p in (profiles[0], chain) for cmd, more in (('probe', dict(direct=False)), ('inspect', {}))]
+check('measuring leaves the chain alone', site() == '200' and call('info')['Ok']['ms'] > 0, pings)
 dead = json.loads(json.dumps(profiles[1]))
 dead['outbounds'][0]['settings']['vnext'][0]['port'] = 9
 call('switch', server=dict(name='Dead', code='FR'), profile=dead)

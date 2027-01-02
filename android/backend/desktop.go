@@ -292,14 +292,13 @@ func startTunnel(r *kit.Request) error {
 		}
 		return errors.New("профиль отклонён проверкой")
 	}
-	instance, err := core.New(cfg)
-	restoreLog()
+	instance, err := newCore(cfg)
 	if err != nil {
 		return err
 	}
 	tracker.SetRules(r.Apps)
 	if err := watchExits(instance); err != nil {
-		instance.Close()
+		closeCore(instance)
 		return err
 	}
 	permitted.Store(&targets)
@@ -308,7 +307,7 @@ func startTunnel(r *kit.Request) error {
 	restoreLog()
 	if err != nil {
 		// permitted stays: this process has used up its only start.
-		instance.Close()
+		closeCore(instance)
 		permitted.Store(&endpoints{})
 		return err
 	}
@@ -337,6 +336,7 @@ func switchServer(raw []byte) error {
 			if err := manager.RemoveHandler(background, tag); err != nil {
 				return err
 			}
+			sharedHops.RemoveHandler(background, tag)
 			common.Close(old)
 		}
 	}
@@ -359,9 +359,8 @@ func stopTunnel() {
 	}
 	permitted.Store(&endpoints{})
 	close(ended)
-	running.Close()
+	closeCore(running)
 	running = nil
-	restoreLog()
 	noteLog(2, "туннель остановлен")
 }
 

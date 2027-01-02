@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	_ "github.com/xtls/xray-core/app/dispatcher"
 	_ "github.com/xtls/xray-core/app/log"
@@ -28,6 +29,11 @@ import (
 	_ "github.com/xtls/xray-core/transport/internet/tcp"
 	_ "github.com/xtls/xray-core/transport/internet/websocket"
 )
+
+// The servers of a chain: this, the number of the chain and the place in it.
+const hopTag = "waevue-local-hop-"
+
+var chains atomic.Uint64
 
 type object = map[string]any
 type endpoint struct {
@@ -198,6 +204,8 @@ func compileAdjusted(raw []byte, mtu int, blockAds bool, local []byte, adjust fu
 		return nil, nil, invalid
 	}
 	allowed = make(endpoints)
+	// Hops of different chains never have the same tag, see newCore.
+	hop := hopTag + strconv.FormatUint(chains.Add(1), 10) + "-"
 	tags := map[string]bool{}
 	for i, item := range outs {
 		o, _ := item.(object)
@@ -210,7 +218,7 @@ func compileAdjusted(raw []byte, mtu int, blockAds bool, local []byte, adjust fu
 			if !checkOutbound(o, targets) {
 				return nil, nil, invalid
 			}
-			o["tag"] = "waevue-local-hop-" + strconv.Itoa(i)
+			o["tag"] = hop + strconv.Itoa(i)
 			if i > 0 {
 				o["streamSettings"].(object)["sockopt"] = object{"dialerProxy": outs[i-1].(object)["tag"]}
 			}

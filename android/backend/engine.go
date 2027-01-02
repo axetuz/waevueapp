@@ -12,7 +12,6 @@ import (
 	"unsafe"
 
 	"github.com/xtls/xray-core/common/platform"
-	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/features/stats"
 )
 
@@ -71,8 +70,7 @@ func RunCore(fd C.int, path *C.char, data unsafe.Pointer, length, mtu, ads C.int
 	if running != nil || os.Setenv(platform.TunFdKey, strconv.Itoa(int(fd))) != nil {
 		return 0
 	}
-	instance, err := core.New(cfg)
-	restoreLog()
+	instance, err := newCore(cfg)
 	if err != nil {
 		noteLog(1, "Xray: "+err.Error())
 		return 0
@@ -80,8 +78,7 @@ func RunCore(fd C.int, path *C.char, data unsafe.Pointer, length, mtu, ads C.int
 	defer func() {
 		if result == 0 {
 			permitted.Store(nil)
-			instance.Close()
-			restoreLog()
+			closeCore(instance)
 		}
 	}()
 	permitted.Store(&targets)
@@ -199,9 +196,8 @@ func StopCore() {
 		counter[i].Store(nil)
 	}
 	if running != nil {
-		running.Close()
+		closeCore(running)
 		running = nil
-		restoreLog()
 		noteLog(2, "ядро Xray остановлено")
 	}
 }

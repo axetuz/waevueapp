@@ -23,6 +23,7 @@ import (
 	"github.com/xtls/xray-core/features/routing"
 	rs "github.com/xtls/xray-core/features/routing/session"
 	"github.com/xtls/xray-core/transport"
+	"github.com/xtls/xray-core/transport/internet"
 	"github.com/xtls/xray-core/transport/pipe"
 
 	"waevue.cfd/kit"
@@ -46,7 +47,11 @@ func TestChainOfServers(t *testing.T) {
 	if len(targets) != 1 || !targets[endpoint{netip.MustParseAddrPort("192.0.2.1:443"), false}] {
 		t.Error("the core may reach", targets)
 	}
-	for i, want := range [][2]string{{exitTag, hopTag + "1"}, {hopTag + "1", hopTag + "0"}, {hopTag + "0", ""}} {
+	hop := strings.TrimSuffix(cfg.Outbound[2].Tag, "0")
+	if !strings.HasPrefix(hop, hopTag) {
+		t.Error("the entry has the tag", hop)
+	}
+	for i, want := range [][2]string{{exitTag, hop + "1"}, {hop + "1", hop + "0"}, {hop + "0", ""}} {
 		settings, err := cfg.Outbound[i].SenderSettings.GetInstance()
 		if err != nil {
 			t.Fatal(err)
@@ -75,7 +80,7 @@ func tunnelCore(t *testing.T, profile []byte, routes string) *core.Instance {
 		t.Fatal(err)
 	}
 	cfg.Inbound = nil
-	instance, err := core.New(cfg)
+	instance, err := newCore(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,8 +90,68 @@ func tunnelCore(t *testing.T, profile []byte, routes string) *core.Instance {
 	if err := instance.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { instance.Close(); restoreLog() })
+	t.Cleanup(func() { closeCore(instance) })
 	return instance
+}
+
+// Xray has one list of exits for the whole process. A core that measures a server must not take the one of
+// the tunnel away: a chain finds the way to its entry there.
+func TestChainOutlivesProbes(t *testing.T) {
+	entry := func(instance *core.Instance) string {
+		for _, handler := range exits(instance).ListHandlers(background) {
+			if tag := handler.Tag(); strings.HasPrefix(tag, hopTag) && strings.HasSuffix(tag, "0") {
+				return tag
+			}
+		}
+		t.Fatal("the chain has no entry")
+		return ""
+	}
+	reachable := func(tag string) bool {
+		target := xnet.TCPDestination(xnet.ParseAddress("192.0.2.2"), 443)
+		conn, err := internet.DialSystem(background, target, &internet.SocketConfig{DialerProxy: tag})
+		if err == nil {
+			conn.Close()
+		}
+		return err == nil
+	}
+	tunnel := tunnelCore(t, chain(t), `{"mask":1}`)
+	old := entry(tunnel)
+	if !reachable(old) {
+		t.Fatal("the chain does not work at all")
+	}
+	for _, profile := range [][]byte{example(t), chain(t)} {
+		cfg, targets, err := compileExit(profile)
+		worked := false
+		withTemporary(cfg, targets, err, func(instance *core.Instance) {
+			worked = true
+			if !reachable(old) {
+				t.Error("a probe cuts the chain off")
+			}
+			if len(cfg.Outbound) > 1 {
+				if own := entry(instance); own == old || !reachable(own) {
+					t.Error("the chain of the probe:", own)
+				}
+			}
+		})
+		if !worked || !reachable(old) {
+			t.Error("after a probe the chain is gone")
+		}
+	}
+	lock.Lock()
+	running = tunnel
+	lock.Unlock()
+	defer func() {
+		lock.Lock()
+		running = nil
+		lock.Unlock()
+		permitted.Store(nil)
+	}()
+	if err := switchServer(chain(t)); err != nil {
+		t.Fatal(err)
+	}
+	if reachable(old) || !reachable(entry(tunnel)) {
+		t.Error("the new chain is not in the place of the old one")
+	}
 }
 
 func TestExitsAreWatched(t *testing.T) {

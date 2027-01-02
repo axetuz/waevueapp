@@ -23,8 +23,6 @@ import (
 // How the tracker of the connections is put into Xray: every way out of the tunnel (the exit, the direct
 // one and the blocking one) is wrapped, so that a connection passes the tracker after it has been routed.
 
-const hopTag = "waevue-local-hop-"
-
 var (
 	tracker    = kit.NewTracker(findProgram)
 	ended      = make(chan struct{})
@@ -88,6 +86,9 @@ func addExit(instance *core.Instance, config *core.OutboundHandlerConfig) error 
 	handler, manager := made.(outbound.Handler), exits(instance)
 	if config.Tag == exitTag {
 		handler = &watched{handler, kit.Proxy, manager}
+	}
+	if err := shareHop(handler); err != nil {
+		return err
 	}
 	return manager.AddHandler(background, handler)
 }
