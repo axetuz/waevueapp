@@ -164,9 +164,14 @@ pub fn id(profile: &Value) -> String {
     let method = method(profile);
     let stream = &profile["outbounds"][0]["streamSettings"];
     let transport = &stream[format!("{}Settings", method[1])];
-    // Behind one address the path may lead to different servers.
-    let path = [&transport["path"], &transport["serviceName"]];
-    let text = json!([method, peer["address"], peer["port"], path]).to_string();
+    // Behind one address these may lead to different servers.
+    let way = [
+        &stream[format!("{}Settings", method[2])]["serverName"],
+        &transport["host"],
+        &transport["path"],
+        &transport["serviceName"],
+    ];
+    let text = json!([method, peer["address"], peer["port"], way]).to_string();
     sha256(&text)[..16].to_owned()
 }
 
@@ -243,13 +248,20 @@ mod tests {
         same["outbounds"][0]["settings"]["vnext"][0]["users"] = json!([{ "id": "new" }]);
         same["outbounds"][0]["streamSettings"]["network"] = json!("raw");
         assert_eq!(id(&same), known);
-        let path = |path: &str| {
+        let other = |name: &str, host: &str, path: &str| {
             let mut server = server.clone();
-            server["outbounds"][0]["streamSettings"] =
-                json!({ "network": "ws", "security": "tls", "wsSettings": { "path": path } });
+            server["outbounds"][0]["streamSettings"] = json!({ "network": "ws", "security": "tls",
+                "tlsSettings": { "serverName": name }, "wsSettings": { "host": host, "path": path } });
             id(&server)
         };
-        assert!(path("/a") != known && path("/a") != path("/b"));
+        let all = [
+            known,
+            other("a", "a", "/a"),
+            other("b", "a", "/a"),
+            other("a", "b", "/a"),
+            other("a", "a", "/b"),
+        ];
+        assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len());
         assert_eq!(id(&json!({})).len(), 16);
     }
 
