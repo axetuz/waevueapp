@@ -53,6 +53,14 @@ func findProgram(f kit.Flow) string {
 	return path
 }
 
+// wakeSearch looks for a program once for each network. Linux loads what answers such questions, tcp_diag and
+// udp_diag, when the first one comes. By the time it is there a short connection is over and its program unknown.
+func wakeSearch() {
+	for _, network := range []string{"tcp", "udp"} {
+		findProgram(kit.Flow{Network: network, Source: netip.AddrPortFrom(netip.IPv4Unspecified(), 0)})
+	}
+}
+
 func startTunnel(r *kit.Request) (err error) {
 	lock.Lock()
 	defer lock.Unlock()
@@ -118,6 +126,7 @@ func startTunnel(r *kit.Request) (err error) {
 	case "linux":
 		// The service sets the DNS servers of the system.
 		options.Device, options.DNSMode = "waevue0", "disabled"
+		wakeSearch()
 	}
 	carrier = kit.Carrier()
 	if listener, err = sing_tun.New(options, tunnel.Tunnel); err != nil {
