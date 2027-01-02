@@ -4157,7 +4157,7 @@ dependencies = [
 
 [[package]]
 name = "waevue-app"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "base64 0.22.1",
  "png",
@@ -4176,7 +4176,7 @@ dependencies = [
 
 [[package]]
 name = "waevue-core"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -4194,7 +4194,7 @@ dependencies = [
 
 [[package]]
 name = "waevue-ipc"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -4204,7 +4204,7 @@ dependencies = [
 
 [[package]]
 name = "waevue-service"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -4948,7 +4948,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "serde_json",
  "sha2 0.11.3",

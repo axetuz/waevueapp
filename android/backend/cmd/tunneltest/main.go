@@ -47,6 +47,7 @@ func main() {
 	port := flag.Int("port", 18443, "the first of two ports")
 	host := flag.String("host", "10.0.2.2", "this computer as the phone sees it")
 	listen := flag.String("listen", "127.0.0.1", "address of the servers")
+	card := flag.String("interface", "", "network card for what the servers open, when the tunnel is on this computer too")
 	plain := flag.Bool("json", false, "print only the profiles, for the test of the desktop core")
 	flag.Parse()
 
@@ -65,6 +66,12 @@ func main() {
 	pin := sha256.Sum256(der)
 	id := uuid.New()
 
+	// The first server has to reach the second one, for the test of a chain. Xray keeps the users of a server
+	// away from private addresses otherwise.
+	out := object{"protocol": "freedom", "settings": object{"finalRules": []any{object{"action": "allow"}}}}
+	if *card != "" {
+		out["streamSettings"] = object{"sockopt": object{"interface": *card}}
+	}
 	var profiles []object
 	for i := range 2 {
 		server := object{
@@ -76,9 +83,7 @@ func main() {
 					"certificate": lines("CERTIFICATE", der), "key": lines("EC PRIVATE KEY", secret),
 				}}}},
 			}},
-			// The first server has to reach the second one, for the test of a chain. Xray keeps the users of
-			// a server away from private addresses otherwise.
-			"outbounds": []any{object{"protocol": "freedom", "settings": object{"finalRules": []any{object{"action": "allow"}}}}},
+			"outbounds": []any{out},
 		}
 		raw, _ := json.Marshal(server)
 		var c conf.Config

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -99,6 +100,9 @@ func TestTunnelSettings(t *testing.T) {
 	}
 	if four == 0 || four != six {
 		t.Errorf("%d IPv4 and %d IPv6 routes", four, six)
+	}
+	if runtime.GOOS == "darwin" && slices.Contains(settings["autoSystemRoutingTable"].([]string), "0.0.0.0/1") {
+		t.Error("this route hides the default one from the sockets on the physical interface")
 	}
 	if runtime.GOOS == "windows" && settings["autoSystemWfpBlockLeak"].([]string)[0] != "allexceptlan" {
 		t.Error("strict protection is not on")

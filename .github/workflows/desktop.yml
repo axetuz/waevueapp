@@ -73,10 +73,14 @@ jobs:
         working-directory: desktop
         run: cargo xtask bundle
       - name: Real tunnel
-        if: runner.os == 'Linux'
+        if: runner.os != 'Windows'
         run: |
           (cd android/backend && CGO_ENABLED=0 go build -ldflags '-checklinkname=0' -o ../../desktop/target/stage/tunneltest ./cmd/tunneltest)
-          sh desktop/tests/tunnel.sh desktop/target/stage
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sh desktop/tests/tunnel.sh desktop/target/stage
+          else
+            sudo python3 desktop/tests/tunnel_macos.py desktop/target/stage
+          fi
       - name: Collect
         run: |
           mkdir -p dist

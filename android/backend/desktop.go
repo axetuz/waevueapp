@@ -234,6 +234,9 @@ func tunnelSettings(o kit.Tunnel) (object, error) {
 			return nil, err
 		}
 		settings["name"] = name
+		// Xray makes routes of it that leave 0.0.0.0/8 out. With 0.0.0.0/1 macOS finds no way out for the sockets
+		// on the physical interface: that route takes the place of the default one, and nothing reaches the server.
+		routes, six = []string{"0.0.0.0/0"}, []string{"::/0"}
 	default:
 		settings["name"] = "waevue0"
 	}
