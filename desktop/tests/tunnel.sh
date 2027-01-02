@@ -32,7 +32,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 
 one() {
-	docker run --rm --cap-add NET_ADMIN --device /dev/net/tun -e PROFILES="$profiles" -e CORE="$1" \
+	docker run --rm --cap-add NET_ADMIN --sysctl net.ipv6.conf.all.disable_ipv6=0 --device /dev/net/tun -e PROFILES="$profiles" -e CORE="$1" \
 		-v "$folder:/w:ro" -v "$tests:/tests:ro" waevue-tunnel-test sh -euc '
 	# The service trusts only a folder of root.
 	mkdir /opt/waevue

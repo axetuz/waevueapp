@@ -79,12 +79,13 @@ function draw(view) {
   const busy = nodes.some((node) => node.inspecting);
   const through = view.status.server?.name === name ? view.status.server.node : null;
   const step = view.step ?? '';
-  const next = JSON.stringify([location, through, step]);
+  const next = JSON.stringify([location, through, step, view.settings.ipv6]);
   if (next === drawn) return;
   drawn = next;
   $('location-title').textContent = `${flag(location.code)} ${name}`;
   $('location-note').textContent = step || (single ? 'В этой локации один сервер.'
     : 'Выбранный сервер работает и в обычном подключении, и в мультикаскаде.');
+  $('location-six').textContent = view.settings.ipv6 === 'off' ? ' Сейчас он выключен в «Настройки → Сеть».' : '';
   $('location-check').disabled = busy || nodes.every((node) => node.refused);
   $('location-check').replaceChildren(icon('pulse'), busy ? 'Проверяем…' : 'Проверить');
   const focused = document.activeElement?.name === 'node' ? document.activeElement.value : null;

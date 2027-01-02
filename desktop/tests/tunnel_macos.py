@@ -45,6 +45,20 @@ def site(url):
     return code
 
 
+def six(url, more='-6 -g'):
+    """The answer and the address that it came from."""
+    return run(f'curl {more} -s -m 8 -o /dev/null -w "%{{http_code}} %{{remote_ip}}" "{url}"').split()
+
+
+def until(condition, limit):
+    end = time.time() + limit
+    while time.time() < end:
+        if condition():
+            return True
+        time.sleep(0.5)
+    return False
+
+
 def dns():
     services = run('networksetup -listallnetworkservices').split('\n')[1:]
     return {name: run(f'networksetup -getdnsservers "{name}"') for name in services if not name.startswith('*')}
@@ -72,10 +86,10 @@ for _ in range(100):
     time.sleep(0.1)
 time.sleep(0.3)
 
-for core in ['xray', 'mihomo']:
+for core, program in [('xray', 'waevue-engine'), ('mihomo', 'waevue-mihomo')]:
     print('---', core)
     answer = call('connect', core=core, server=dict(name='Test', code='DE'), profile=profile, routes={'mask': 1},
-                  dns=['1.1.1.1', '1.0.0.1'], ads=True, strict=True, mtu=1400, apps=[])
+                  dns=['1.1.1.1', '1.0.0.1'], ads=True, strict=True, mtu=1400, apps=[], auto_ipv6=True)
     check('connects', answer == {'Ok': None}, answer)
     check('DNS is replaced', all(servers.split() == ['1.1.1.1', '1.0.0.1'] for servers in dns().values()), dns())
     check('sites open', site('https://example.com') == '200', call('logs', after=0))
@@ -84,7 +98,21 @@ for core in ['xray', 'mihomo']:
     info = call('info')['Ok']
     check('the exit is known', info['ms'] > 0 and info['other'] == '', info)
     found = call('inspect', core=core, profile=profile)['Ok']
-    check('a server is inspected past the tunnel', found['ms'] > 0 and found['ip'], found)
+    check('a server is inspected past the tunnel', found['ms'] > 0 and found['ip'] and found['ipv6'], found)
+    check('IPv6 comes by itself', until(lambda: call('info')['Ok']['ipv6'], 10), call('logs', after=0))
+    check('addresses of IPv6 open', six('https://[2606:4700:4700::1111]/')[0] == '301', call('logs', after=0))
+    # The system asks for such addresses only when it believes that there is IPv6.
+    check('names have them too', until(lambda: ':' in six('https://one.one.one.one/', '')[-1], 10), run('scutil --nwi; scutil --dns | head -20'))
+    # A core that stands still for a while sees the same as one whose computer sleeps.
+    run(f'pkill -STOP {program}')
+    time.sleep(13)
+    run(f'pkill -CONT {program}')
+    woken = until(lambda: 'соединение восстановлено' in json.dumps(call('logs', after=0), ensure_ascii=False), 12)
+    check('wakes up', woken and site('https://example.com') == '200', call('logs', after=0))
+    run(f'ipconfig set {card} NONE; ifconfig {card} down')
+    time.sleep(5)
+    run(f'ifconfig {card} up; ipconfig set {card} DHCP')
+    check('lives on after the network was gone', until(lambda: site('https://example.com') == '200', 40), call('logs', after=0))
     check('disconnects', call('disconnect') == {'Ok': None})
     check('everything is as before', (dns(), routes()) == before, (dns(), routes(), before))
     check('sites open without the tunnel', site('https://example.com') == '200')

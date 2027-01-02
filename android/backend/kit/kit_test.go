@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -353,8 +354,9 @@ func TestIPv6WaitsForTheServer(t *testing.T) {
 	tr := tracker()
 	route := func(target string, route Route) Route { return tr.Open(flow(1001, target), route, func() {}).Route }
 	dead := func(context.Context, netip.AddrPort) (net.Conn, error) { return nil, errors.New("dead") }
-	six := IPv6{Tracker: tr, Log: func(string) {}}
-	six.Look(dead, true)
+	var told []bool
+	six := IPv6{Tracker: tr, Log: func(string) {}, Announce: func(works bool) error { told = append(told, works); return nil }}
+	six.Start(Tunnel{IPv6: true, Auto6: true}, nil, dead)
 	if route("[2001:db8::1]:443", Proxy) != Block || route("192.0.2.1:443", Proxy) != Proxy || route("[2001:db8::1]:443", Direct) != Direct {
 		t.Error("IPv6 went to a server that may not reach it")
 	}
@@ -363,15 +365,31 @@ func TestIPv6WaitsForTheServer(t *testing.T) {
 	}
 	// The answer of a server that is no longer in use does not count.
 	old := six.turn
-	six.Look(dead, true)
+	six.Look(dead)
 	if six.settle(old); six.Works() || route("[2001:db8::1]:443", Proxy) != Block {
 		t.Error("an old answer let IPv6 in")
 	}
 	if six.settle(six.turn); !six.Works() || route("[2001:db8::1]:443", Proxy) != Proxy {
 		t.Error("IPv6 stays out")
 	}
-	if six.Look(dead, false); six.Works() || route("[2001:db8::1]:443", Proxy) != Proxy {
-		t.Error("IPv6 that is always on waits")
+	// Another server takes a moment to answer. The system hears of it only when it has no IPv6.
+	if six.Look(dead); !slices.Equal(told, []bool{true}) {
+		t.Error("told", told)
+	}
+	if six.giveUp(six.turn); !slices.Equal(told, []bool{true, false}) {
+		t.Error("told", told)
+	}
+	six.Start(Tunnel{IPv6: true}, nil, dead)
+	if six.Works() || route("[2001:db8::1]:443", Proxy) != Proxy || !slices.Equal(told, []bool{true, false, true}) {
+		t.Error("IPv6 that is always on waits", told)
+	}
+	if six.Stop(); !slices.Equal(told, []bool{true, false, true, false}) {
+		t.Error("told", told)
+	}
+	last := six.turn + 1
+	six.Start(Tunnel{IPv6: true}, json.RawMessage(`{"mask":1,"ipv6":false}`), dead)
+	if len(told) != 4 || six.turn != last || six.Works() {
+		t.Error("IPv6 that is off", told)
 	}
 }
 

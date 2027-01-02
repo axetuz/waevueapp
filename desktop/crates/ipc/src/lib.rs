@@ -103,6 +103,9 @@ pub struct Tunnel {
     pub strict: bool,
     pub mtu: u16,
     pub apps: Vec<AppRule>,
+    /// Whether addresses of IPv6 wait until the server has shown that it reaches them.
+    #[serde(default)]
+    pub auto_ipv6: bool,
 }
 
 /// The programs that can carry the tunnel. The service knows where they are; the app only names one.

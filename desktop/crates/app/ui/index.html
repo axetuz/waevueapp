@@ -122,7 +122,7 @@
       <p id="location-note" class="hint" role="status"></p>
       <div id="nodes" class="nodes" role="radiogroup" aria-label="Серверы локации"></div>
       <p id="location-status" class="status" role="alert"></p>
-      <p class="hint">Проверка идёт через сам сервер. «Адрес для сайтов» виден сайтам вместо вашего. «IPv6» показывает, открывает ли сервер сайты по IPv6. Для компьютера он включается в «Настройки → Сеть».</p>
+      <p class="hint">Проверка идёт через сам сервер. «Адрес для сайтов» виден сайтам вместо вашего. «IPv6» показывает, открывает ли сервер сайты по IPv6.<span id="location-six"></span></p>
     </section>
 
     <section data-page="stats" class="page" hidden>
@@ -229,7 +229,7 @@
         <div class="options">
           <div><span>Сетевой интерфейс<small>Создаётся при каждом подключении. Настройки прокси в системе не меняются.</small></span><b id="interface"></b></div>
           <label id="strict"><span>Блокировать трафик в обход VPN<small id="strict-note"></small></span><input type="checkbox" role="switch" data-set="strict"></label>
-          <label><span>IPv6 через VPN<small>Нужна поддержка на сервере. Выключенный IPv6 блокируется.</small></span><input type="checkbox" role="switch" data-set="ipv6"></label>
+          <label><span>IPv6 через VPN<small>Автоматически - если его поддерживает сервер. Мимо VPN он не идёт ни в одном режиме.</small></span><select data-set="ipv6"><option value="auto">Автоматически</option><option value="on">Всегда</option><option value="off">Выключен</option></select></label>
           <label><span>Размер пакета (MTU)<small>Уменьшите, если сайты открываются не полностью или загрузка зависает.</small></span><select data-set="mtu" data-number><option value="1280">1280</option><option value="1360">1360</option><option value="1400">1400, обычный</option><option value="1420">1420</option><option value="1500">1500</option></select></label>
         </div>
         <form id="dns" class="options">

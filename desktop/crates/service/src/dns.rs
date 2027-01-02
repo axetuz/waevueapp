@@ -101,7 +101,12 @@ mod system {
 
 #[cfg(target_os = "macos")]
 mod system {
-    use std::{collections::BTreeMap, fs, process::Command};
+    use std::{
+        collections::BTreeMap,
+        fs,
+        io::Write,
+        process::{Command, Stdio},
+    };
 
     const NETWORKSETUP: &str = "/usr/sbin/networksetup";
     const FOLDER: &str = "/Library/Application Support/Waevue";
@@ -146,6 +151,7 @@ mod system {
     }
 
     pub fn restore_after_crash() {
+        forget_ipv6();
         let Ok(text) = fs::read(SAVED) else { return };
         let before: BTreeMap<String, Vec<String>> =
             serde_json::from_slice(&text).unwrap_or_default();
@@ -159,6 +165,22 @@ mod system {
         }
         let _ = fs::remove_file(SAVED);
         flush();
+    }
+
+    /// A core takes back itself what it has told the system about IPv6, unless it was killed. See
+    /// android/backend/kit/announce_darwin.go.
+    fn forget_ipv6() {
+        let scutil = Command::new("/usr/sbin/scutil")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+        if let Ok(mut scutil) = scutil {
+            if let Some(mut input) = scutil.stdin.take() {
+                let _ = input.write_all(b"remove State:/Network/Service/waevue/IPv6\nquit\n");
+            }
+            let _ = scutil.wait();
+        }
     }
 
     /// The first line explains the asterisk of services that are turned off.

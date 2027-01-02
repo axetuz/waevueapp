@@ -42,12 +42,11 @@ var (
 	current  atomic.Pointer[server]
 	// The profile of the exit in use, under the lock.
 	profileInUse []byte
-	ended    = make(chan struct{})
-	tracker  = kit.NewTracker(findProgram)
+	ended        = make(chan struct{})
+	tracker      = kit.NewTracker(findProgram)
 	// The tunnel of another VPN that this one was started on top of, or "".
 	carrier string
-	ipv6    = kit.IPv6{Tracker: tracker, Log: func(text string) { journal.Add(2, "[waevue] "+text) }}
-	auto6   bool
+	ipv6    = kit.IPv6{Tracker: tracker, Log: func(text string) { journal.Add(2, "[waevue] "+text) }, Announce: kit.AnnounceIPv6}
 )
 
 // dialExit opens a connection through the server in use.
@@ -150,8 +149,8 @@ func startTunnel(r *kit.Request) (err error) {
 		return err
 	}
 	tunnel.OnRunning()
-	profileInUse, auto6 = r.Profile, o.Auto6
-	ipv6.Look(dialExit, auto6)
+	profileInUse = r.Profile
+	ipv6.Start(o, r.Routes, dialExit)
 	revival := kit.Revival{
 		Alive: func() bool {
 			ms, _ := kit.Latency(dialExit, 4*time.Second)
@@ -179,7 +178,7 @@ func switchServer(profile []byte) error {
 		return err
 	}
 	profileInUse = profile
-	ipv6.Look(dialExit, auto6)
+	ipv6.Look(dialExit)
 	journal.Add(2, "[waevue] сервер изменён")
 	return nil
 }
@@ -215,6 +214,7 @@ func stopTunnel() {
 	}
 	tunnel.OnSuspend()
 	close(ended)
+	ipv6.Stop()
 	listener.Close()
 	listener = nil
 	if exit := current.Swap(nil); exit != nil {

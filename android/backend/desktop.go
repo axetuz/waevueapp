@@ -44,8 +44,7 @@ var (
 	carrier string
 	// The profile of the exit in use, under the lock.
 	profileInUse []byte
-	ipv6         = kit.IPv6{Tracker: tracker, Log: func(text string) { noteLog(2, text) }}
-	auto6        bool
+	ipv6         = kit.IPv6{Tracker: tracker, Log: func(text string) { noteLog(2, text) }, Announce: kit.AnnounceIPv6}
 )
 
 func main() {
@@ -320,8 +319,8 @@ func startTunnel(r *kit.Request) error {
 		return err
 	}
 	running = instance
-	profileInUse, auto6 = r.Profile, r.Tunnel.Auto6
-	ipv6.Look(through(instance), auto6)
+	profileInUse = r.Profile
+	ipv6.Start(r.Tunnel, r.Routes, through(instance))
 	revival := kit.Revival{
 		Alive:  func() bool { return latency(instance, 4*time.Second) > 0 },
 		Renew:  renewExit,
@@ -358,7 +357,7 @@ func switchServer(raw []byte) error {
 		return err
 	}
 	profileInUse = raw
-	ipv6.Look(through(running), auto6)
+	ipv6.Look(through(running))
 	noteLog(2, "сервер изменён")
 	return nil
 }
@@ -397,6 +396,7 @@ func stopTunnel() {
 	}
 	permitted.Store(&endpoints{})
 	close(ended)
+	ipv6.Stop()
 	closeCore(running)
 	running = nil
 	noteLog(2, "туннель остановлен")

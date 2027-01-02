@@ -58,6 +58,12 @@ def site(url='https://example.com', limit=8):
     return run(f'curl -s -m {limit} -o /dev/null -w "%{{http_code}}" {url}')
 
 
+def six(url='https://[2606:4700:4700::1111]/', limit=8):
+    """The answer over IPv6 and how long it took."""
+    code, seconds = run(f'curl -6 -g -s -m {limit} -o /dev/null -w "%{{http_code}} %{{time_total}}" "{url}"').split()
+    return code, float(seconds)
+
+
 def interface():
     return os.path.exists('/sys/class/net/waevue0')
 
@@ -78,8 +84,8 @@ def start():
     return service
 
 
-def tunnel(profile, routes=None, apps=()):
-    return dict(core=core, server=dict(name='Test', code='DE'), profile=profile, routes=routes or {'mask': 1},
+def tunnel(profile, routes=None, apps=(), **more):
+    return dict(more, core=core, server=dict(name='Test', code='DE'), profile=profile, routes=routes or {'mask': 1},
                 dns=['1.1.1.1', '1.0.0.1'], ads=True, strict=True, mtu=1400, apps=list(apps))
 
 
@@ -130,8 +136,8 @@ check('a ping without a tunnel', call('probe', core=core, profile=profiles[0], d
 # As on the phones, Xray does not ping private addresses, and the servers of this test have such.
 direct = call('probe', core=core, profile=profiles[0], direct=True).get('Ok')
 check('a ping of the server itself', direct == -1 if core == 'xray' else direct > 0, direct)
-found = call('inspect', core=core, profile=profiles[0])['Ok']
-check('a server is inspected', found['ms'] > 0 and found['ip'] and isinstance(found['ipv6'], bool), found)
+found = [call('inspect', core=core, profile=p)['Ok'] for p in profiles]
+check('servers are inspected', all(f['ms'] > 0 and f['ip'] for f in found) and [f['ipv6'] for f in found] == [True, False], found)
 check('a ping through two servers', call('probe', core=core, profile=chain, direct=False).get('Ok', -1) > 0)
 check('rules', call('rules', rules=['a.org', '10.0.0.0/8', '?', 'geosite:nope']) == {'Ok': [1, 2, 0, -1]})
 check('categories', '\nsite\tgoogle\t' in call('geo')['Ok'])
@@ -150,6 +156,7 @@ status = call('status')['Ok']
 check('on', status['phase'] == 'on' and status['server']['name'] == 'Test' and status['core'] == core, status)
 check('DNS is replaced', '1.1.1.1' in open(RESOLV).read())
 check('sites open', site() == '200')
+check('also over IPv6', six()[0] == '301', call('logs', after=0))
 check('traffic is counted', call('status')['Ok']['down'] > 0)
 info = call('info')['Ok']
 check('the exit is known', info['ms'] > 0 and info['ip'] and info['other'] == '', info)
@@ -215,6 +222,28 @@ run(f'pkill -KILL {PROGRAM}')
 check('a killed core comes back', until(lambda: call('status')['Ok']['phase'] == 'on' and interface()) and site() == '200')
 check('with the rules of the programs', sent(1))
 
+# The computer may have no network when a core is to start again, as after sleep.
+way = run('ip route show default table main')
+card = way.split(' dev ')[1].split()[0]
+run(f'ip link set {card} down; pkill -KILL {PROGRAM}')
+time.sleep(4)
+run(f'ip link set {card} up; ip route add {way}')
+check('comes back once there is a network', until(lambda: call('status')['Ok']['phase'] == 'on' and site(limit=4) == '200', 40), call('status'))
+
+# A core that stands still for a while sees the same as one whose computer sleeps.
+call('app_rules', rules=[])
+call('switch', server=dict(name='Test', code='DE'), profile=profiles[0])
+run(f'pkill -STOP {PROGRAM}')
+time.sleep(13)
+run(f'pkill -CONT {PROGRAM}')
+check('wakes up', until(lambda: 'соединение восстановлено' in json.dumps(call('logs', after=0), ensure_ascii=False), 12) and site() == '200', call('logs', after=0))
+
+# Another network: the address is gone for a while and comes back.
+run(f'ip link set {card} down')
+time.sleep(5)
+run(f'ip link set {card} up; ip route add {way}')
+check('lives on in another network', until(lambda: site(limit=4) == '200', 30) and call('status')['Ok']['phase'] == 'on', call('logs', after=0))
+
 service.kill()
 service.wait()
 check('the core does not outlive the service', until(lambda: not run(f'pgrep {PROGRAM}')) and not interface())
@@ -227,6 +256,19 @@ check('others through two servers', site() == '200')
 check('rules of programs hold from the start', ended(opened()))
 check('disconnects', call('disconnect') == {'Ok': None} and call('status')['Ok']['phase'] == 'off')
 check('everything is as before', open(RESOLV).read() == before and run('ip route') == routes and not interface())
+call('connect', **tunnel(profiles[0], auto_ipv6=True))
+check('IPv6 comes by itself', until(lambda: call('info')['Ok']['ipv6']) and six()[0] == '301', call('logs', after=0))
+check('also for names', six('https://one.one.one.one/')[0] == '200', six('https://one.one.one.one/'))
+call('switch', server=dict(name='Second', code='FR'), profile=profiles[1])
+time.sleep(2)
+code, seconds = six()
+check('a server without IPv6 does not make programs wait', code == '000' and seconds < 2 and site() == '200', (code, seconds))
+call('switch', server=dict(name='Test', code='DE'), profile=profiles[0])
+check('and the next one has it again', until(lambda: six(limit=3)[0] == '301'))
+call('disconnect')
+call('connect', **tunnel(profiles[0], {'mask': 1, 'ipv6': False}))
+check('IPv6 can be turned off', six()[0] == '000' and site() == '200')
+call('disconnect')
 run('ip tuntap add other0 mode tun && ip addr add 10.9.0.1/24 dev other0 && ip link set other0 up && ip route add 1.1.1.1 dev other0')
 call('connect', **tunnel(profiles[0]))
 info = call('info')['Ok']

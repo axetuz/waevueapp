@@ -10,27 +10,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-14, macos-26]
+        os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 14
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-go@v5
         with: { go-version-file: android/backend/go.mod, cache-dependency-path: '**/go.sum' }
       - name: Build
-        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          export CGO_ENABLED=0; sudo mkdir -p /opt/waevue; mkdir stage
-          gh release download dev-desktop-desktop-1.0.6-r7 -R "$GITHUB_REPOSITORY" -p '*_aarch64.dmg' -O w.dmg
-          hdiutil attach -quiet -nobrowse -mountpoint mnt w.dmg
-          cp mnt/Waevue.app/Contents/Resources/{waevue-service,geoip.dat,geosite.dat} stage/; hdiutil detach -quiet mnt || true
-          (cd android/backend && go build -ldflags '-checklinkname=0' -o ../../stage/tunneltest ./cmd/tunneltest && go build -ldflags '-checklinkname=0' -o ../../stage/hyserver ./cmd/hyserver && go build -tags waevue_desktop -ldflags '-checklinkname=0' -o ../../stage/waevue-engine .)
+          mkdir stage; root=$PWD; cp android/src/main/assets/geo*.dat stage/
+          (cd desktop && cargo build --release -p waevue-service && cp target/release/waevue-service "$root/stage/") &
+          export CGO_ENABLED=0
+          (cd android/backend && go build -ldflags '-checklinkname=0' -o ../../stage/tunneltest ./cmd/tunneltest && go build -tags waevue_desktop -ldflags '-checklinkname=0' -o ../../stage/waevue-engine .)
           (cd desktop/cores/mihomo && go build -tags with_gvisor -o ../../../stage/waevue-mihomo .)
-          sudo cp stage/* /opt/waevue/; sudo chmod 755 /opt/waevue/*
+          wait; ls -la stage
+      - name: Real tunnel
+        run: sudo perl -e 'alarm 300; exec @ARGV' python3 desktop/tests/tunnel_macos.py stage
       - name: Look
+        if: always()
         run: |
-          for try in "variants xray tunneltest" "variants mihomo tunneltest" "wake xray tunneltest" "wake mihomo tunneltest" "wake xray hyserver" "wake mihomo hyserver"; do
+          sudo pkill -f /opt/waevue || true
+          for try in "variants xray tunneltest" "variants mihomo tunneltest"; do
             echo "=== $try"; sudo perl -e 'alarm 130; exec @ARGV' python3 look.py $try || true; sleep 2
             sudo pkill -f /opt/waevue || true; sleep 1
           done

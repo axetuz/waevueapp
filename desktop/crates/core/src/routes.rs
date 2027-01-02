@@ -2,7 +2,7 @@
 
 use crate::{
     server::ascii_host,
-    settings::{Group, Rules, Settings},
+    settings::{Group, Ipv6, Rules, Settings},
 };
 use serde_json::{Value, json};
 
@@ -79,7 +79,7 @@ impl Draft {
     /// The document. `kinds` is the answer of the core for `all`.
     pub fn finish(self, settings: &Settings, kinds: &[i64]) -> Result<Value, String> {
         let mut document = json!({ "mask": settings.mask });
-        if !settings.ipv6 {
+        if settings.ipv6 == Ipv6::Off {
             // The tunnel takes IPv6 all the same, or it would go around the VPN; the core closes it.
             document["ipv6"] = json!(false);
         }
@@ -312,8 +312,14 @@ mod tests {
         let document = draft().finish(&settings, &[1, 2]).unwrap();
         assert_eq!(
             (&document["mask"], &document["ipv6"]),
-            (&json!(1), &json!(false))
+            (&json!(1), &Value::Null)
         );
+        let off = Settings {
+            ipv6: Ipv6::Off,
+            ..settings.clone()
+        };
+        let closed = draft().finish(&off, &[1, 2]).unwrap();
+        assert_eq!(closed["ipv6"], json!(false));
         assert_eq!(
             document["direct"],
             json!({ "domains": ["a.org"], "ips": ["192.0.2.1"] })

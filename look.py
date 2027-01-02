@@ -47,9 +47,13 @@ if mode == 'variants':
     tun = [l.split(':')[0] for l in run('ifconfig').split('\n') if l.startswith('utun')]
     tun = next(t for t in tun if '10.177.77.1' in run(f'ifconfig {t}'))
     print(run(f'ifconfig {tun}; netstat -rn -f inet6 | grep {tun}'))
-    names('as it is')
+    time.sleep(1); names('announced')
+    print(run('scutil --dns | head -30; echo show State:/Network/Service/waevue/IPv6 | scutil; netstat -rn -f inet | head -12'))
+    subprocess.run(['scutil'], input='remove State:/Network/Service/waevue/IPv6\nquit\n', capture_output=True, text=True)
+    time.sleep(2); names('only an address')
+    say(run(f'ifconfig {tun} inet6 fd77:77::1 delete 2>&1; ifconfig {tun}'))
+    time.sleep(1); names('neither')
     say('address', run(f'ifconfig {tun} inet6 fd77:77::1 prefixlen 126 alias 2>&1; ifconfig {tun}; netstat -rn -f inet6 | grep {tun}'))
-    time.sleep(2); names('with an address')
     entry = f'd.init\nd.add Addresses * fd77:77::1\nd.add DestAddresses * ::\nd.add Flags * 0\nd.add InterfaceName {tun}\nd.add Router fd77:77::2\nset State:/Network/Service/waevue/IPv6\nquit\n'
     say('entry', subprocess.run(['scutil'], input=entry, capture_output=True, text=True))
     time.sleep(2); names('with an entry of a service')

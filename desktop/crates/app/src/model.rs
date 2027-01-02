@@ -26,7 +26,7 @@ use waevue_core::{
     history::History,
     routes::Draft,
     server::{self, Resolver, candidates},
-    settings::{Ping, Settings},
+    settings::{Ipv6, Ping, Settings},
     sha256,
     subscription::{self, Row},
     vault::Vault,
@@ -36,6 +36,8 @@ use zeroize::Zeroizing;
 
 const SERVERS: &str = "servers";
 const EXIT_REFRESH: Duration = Duration::from_secs(30);
+/// The same while there is news to come: the tunnel is new, or its server does not answer.
+const EXIT_SOON: Duration = Duration::from_secs(4);
 /// How often the traffic of the day is written down.
 const HISTORY: Duration = Duration::from_secs(60);
 /// Between the attempts to connect at the start: the network and the service may come later than the app.
@@ -100,6 +102,8 @@ struct Model {
     trouble: Option<Trouble>,
     exit: Option<Exit>,
     exit_asked: Option<Instant>,
+    /// The answer is on its way.
+    exit_asking: bool,
     updates: Updates,
     history: History,
     /// When the history was written down, None when there is nothing new in it.
@@ -216,6 +220,8 @@ struct Exit {
     country: String,
     /// The interface of another VPN that the tunnel goes through, or "".
     other: String,
+    /// Whether addresses of IPv6 go through the tunnel.
+    ipv6: bool,
 }
 
 #[derive(Serialize)]
@@ -345,12 +351,13 @@ impl App {
             _ => {}
         }
         self.count(&mut model);
+        let new = model.status.uptime < 15 || model.exit.as_ref().is_some_and(|exit| exit.ms <= 0);
+        let pause = if new { EXIT_SOON } else { EXIT_REFRESH };
         if model.phase() == Phase::On
-            && model
-                .exit_asked
-                .is_none_or(|time| time.elapsed() > EXIT_REFRESH)
+            && !model.exit_asking
+            && model.exit_asked.is_none_or(|time| time.elapsed() > pause)
         {
-            model.exit_asked = Some(Instant::now());
+            (model.exit_asked, model.exit_asking) = (Some(Instant::now()), true);
             spawn(self.clone().find_exit());
         }
         model.phase()
@@ -410,8 +417,10 @@ impl App {
             ip: field("ip"),
             country: field("country"),
             other: field("other"),
+            ipv6: info["ipv6"] == true,
         };
         let mut model = self.model();
+        model.exit_asking = false;
         if model.running() == running.as_ref() {
             model.exit = Some(exit);
         }
@@ -988,6 +997,7 @@ impl App {
             strict: settings.strict,
             mtu: settings.mtu,
             apps: settings.apps.clone(),
+            auto_ipv6: settings.ipv6 == Ipv6::Auto,
         };
         if !is_current() {
             return Ok(());
