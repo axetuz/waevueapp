@@ -20,12 +20,13 @@ jobs:
         with: { go-version-file: android/backend/go.mod, cache-dependency-path: '**/go.sum' }
       - name: Build
         run: |
+          rustup toolchain install stable --profile minimal; rustup default stable
           mkdir stage; root=$PWD; cp android/src/main/assets/geo*.dat stage/
           (cd desktop && cargo build --release -p waevue-service && cp target/release/waevue-service "$root/stage/") &
           export CGO_ENABLED=0
           (cd android/backend && go build -ldflags '-checklinkname=0' -o ../../stage/tunneltest ./cmd/tunneltest && go build -tags waevue_desktop -ldflags '-checklinkname=0' -o ../../stage/waevue-engine .)
           (cd desktop/cores/mihomo && go build -tags with_gvisor -o ../../../stage/waevue-mihomo .)
-          wait; ls -la stage
+          wait; ls -la stage; test -f stage/waevue-service
       - name: Real tunnel
         run: sudo perl -e 'alarm 300; exec @ARGV' python3 desktop/tests/tunnel_macos.py stage
       - name: Look
