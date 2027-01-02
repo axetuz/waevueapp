@@ -222,6 +222,14 @@ run(f'pkill -KILL {PROGRAM}')
 check('a killed core comes back', until(lambda: call('status')['Ok']['phase'] == 'on' and interface()) and site() == '200')
 check('with the rules of the programs', sent(1))
 
+# The computer may have no network when a core is to start again, as after sleep.
+way = run('ip route show default table main')
+card = way.split(' dev ')[1].split()[0]
+run(f'ip link set {card} down; pkill -KILL {PROGRAM}')
+time.sleep(4)
+run(f'ip link set {card} up; ip route add {way}')
+check('comes back once there is a network', until(lambda: call('status')['Ok']['phase'] == 'on' and site(limit=4) == '200', 40), call('status'))
+
 # A core that stands still for a while sees the same as one whose computer sleeps.
 call('app_rules', rules=[])
 call('switch', server=dict(name='Test', code='DE'), profile=profiles[0])
@@ -231,8 +239,6 @@ run(f'pkill -CONT {PROGRAM}')
 check('wakes up', until(lambda: 'соединение восстановлено' in json.dumps(call('logs', after=0), ensure_ascii=False), 12) and site() == '200', call('logs', after=0))
 
 # Another network: the address is gone for a while and comes back.
-way = run('ip route show default table main')
-card = way.split(' dev ')[1].split()[0]
 run(f'ip link set {card} down')
 time.sleep(5)
 run(f'ip link set {card} up; ip route add {way}')

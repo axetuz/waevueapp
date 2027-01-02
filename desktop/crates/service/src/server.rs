@@ -22,6 +22,12 @@ use waevue_ipc::{
 const IDLE: Duration = Duration::from_secs(60);
 /// A core that stops is started again, but not more often than this many times a minute.
 const RESTARTS: usize = 3;
+/// The pauses between the tries to start one again: after sleep the network needs some time.
+const PAUSES: [Duration; 3] = [
+    Duration::from_secs(2),
+    Duration::from_secs(5),
+    Duration::from_secs(10),
+];
 
 const FOREIGN: &str = "VPN включил другой пользователь этого компьютера";
 
@@ -448,7 +454,7 @@ impl Service {
     /// Starts the tunnel again when its core stops without being asked to.
     async fn watch(self: Rc<Self>, engine: Rc<Engine>) {
         engine.ended().await;
-        let _change = self.change.lock().await;
+        let mut change = self.change.lock().await;
         let lost = {
             let mut session = self.session.borrow_mut();
             match session.as_ref() {
@@ -466,19 +472,27 @@ impl Service {
             restarts.push(Instant::now());
             restarts.len() > RESTARTS
         };
-        let result = if often {
-            Err(())
-        } else {
-            self.start(tunnel, user, Phase::Failed)
-                .await
-                .map_err(|_| ())
-        };
-        if result.is_err() {
-            dns::revert().await;
-            self.phase.set(Phase::Failed);
-            let text = "Ядро остановилось. Трафик идёт без VPN, подключитесь снова.";
-            self.error.replace(Some(text.into()));
+        if !often {
+            for pause in PAUSES.map(Some).into_iter().chain([None]) {
+                let again = self.start(tunnel.clone(), user.clone(), Phase::Starting);
+                if again.await.is_ok() {
+                    return;
+                }
+                self.error.replace(None);
+                let Some(pause) = pause else { break };
+                // The user may disconnect meanwhile.
+                drop(change);
+                sleep(pause).await;
+                change = self.change.lock().await;
+                if self.phase.get() != Phase::Starting || self.session.borrow().is_some() {
+                    return;
+                }
+            }
         }
+        dns::revert().await;
+        self.phase.set(Phase::Failed);
+        let text = "Ядро остановилось. Трафик идёт без VPN, подключитесь снова.";
+        self.error.replace(Some(text.into()));
     }
 
     /// Ends the spare cores when nobody has asked for anything for a while.
