@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -321,9 +320,17 @@ func TestProgramOfConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	self, _ := os.Executable()
-	got := findProgram(kit.Flow{Network: "tcp", Source: conn.LocalAddr().(*net.TCPAddr).AddrPort(), Target: conn.RemoteAddr().(*net.TCPAddr).AddrPort()})
-	if !strings.EqualFold(kit.Program(got), filepath.Clean(self)) {
-		t.Errorf("%q, want %q", got, self)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.Stat(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := findProgram(kit.Flow{Network: "tcp", Source: conn.LocalAddr().(*net.TCPAddr).AddrPort(), Target: conn.RemoteAddr().(*net.TCPAddr).AddrPort()})
+	// The system may name the same file in another way: in macOS /var is a link to /private/var.
+	if got, err := os.Stat(kit.Program(path)); err != nil || !os.SameFile(got, want) {
+		t.Errorf("%q, want %q", path, self)
 	}
 }
