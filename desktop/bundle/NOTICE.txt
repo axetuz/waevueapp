@@ -1,0 +1,34 @@
+Waevue for Windows, macOS and Linux includes the following works.
+
+Xray-core v26.11.9, MPL 2.0. Unmodified upstream sources:
+https://github.com/XTLS/Xray-core/tree/676eaf66f8f05d4d558ee7a74b4736623d3feeb9
+See LICENSE-Xray.txt and NOTICE-Go.txt.
+
+waevue-mihomo is a separate program, licensed under the GNU General Public License, version 3. It is built from
+its own sources and from mihomo v1.19.36, unmodified: https://github.com/MetaCubeX/mihomo/tree/v1.19.36
+The complete source of the program is in the folders desktop/cores/mihomo and android/backend/kit of
+https://github.com/waevue/waevueapp, at the version of this app. See LICENSE-mihomo.txt and NOTICE-mihomo.txt.
+
+GeoIP data, V2Fly, release 202612050636 (unmodified).
+https://github.com/v2fly/geoip/releases/tag/202612050636
+https://creativecommons.org/licenses/by-sa/4.0/
+IP Geolocation by DB-IP https://db-ip.com/
+https://creativecommons.org/licenses/by/4.0/
+
+GeoSite: V2Fly domain-list-community release 20261219053929 (dlc.dat renamed to geosite.dat).
+https://github.com/v2fly/domain-list-community/releases/tag/20261219053929
+See LICENSE-GeoSite.txt.
+
+Wintun 0.14.1 (Windows only), Copyright WireGuard LLC. The prebuilt and signed library, unmodified,
+under the Prebuilt Binaries License: https://www.wintun.net
+
+Flag font: TwemojiCountryFlags from country-flag-emoji-polyfill 0.1.10, MIT, Copyright 2022 TalkJS.
+Graphics: Twemoji, Copyright Twitter, Inc and other contributors, CC-BY 4.0,
+https://creativecommons.org/licenses/by/4.0/
+
+Text font: TikTok Sans 6.0.3, Copyright 2024 TikTok Inc., SIL Open Font License 1.1, Latin and Cyrillic subsets.
+See LICENSE-Font.txt.
+
+Icons: Lucide, ISC and MIT. See LICENSE-Lucide.txt.
+
+Rust libraries: see NOTICE-Rust.txt.

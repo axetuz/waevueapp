@@ -170,6 +170,11 @@ func compileWithOptions(raw []byte, mtu int, blockAds bool) (config *core.Config
 }
 
 func compileRouted(raw []byte, mtu int, blockAds bool, local []byte) (config *core.Config, allowed endpoints, err error) {
+	return compileAdjusted(raw, mtu, blockAds, local, nil)
+}
+
+// adjust may change the finished document before Xray reads it: the desktop sets up its interface there.
+func compileAdjusted(raw []byte, mtu int, blockAds bool, local []byte, adjust func(object)) (config *core.Config, allowed endpoints, err error) {
 	if mtu < 1280 || mtu > 1500 {
 		return nil, nil, invalid
 	}
@@ -271,6 +276,9 @@ func compileRouted(raw []byte, mtu int, blockAds bool, local []byte) (config *co
 	}
 	if applyRoutes(safe, local, blockAds) != nil {
 		return nil, nil, invalid
+	}
+	if adjust != nil {
+		adjust(safe)
 	}
 	b, e := json.Marshal(safe)
 	var c conf.Config

@@ -22,6 +22,9 @@ import (
 	"github.com/xtls/xray-core/proxy/vless/outbound"
 )
 
+// permit lets the core reach an address, in builds that refuse all but the chosen server.
+var permit = func(address net.Addr) (revoke func()) { return func() {} }
+
 // Terminate a single VLESS request locally; never forward it to a public network.
 func TestTLSRoundTrip(t *testing.T)    { localVLESS(t, false) }
 func TestProbeThroughTLS(t *testing.T) { localVLESS(t, true) }
@@ -36,6 +39,7 @@ func localVLESS(t *testing.T, probe bool) {
 		t.Fatal(e)
 	}
 	defer listener.Close()
+	defer permit(listener.Addr())()
 	result := make(chan error, 1)
 	go func() {
 		conn, err := listener.Accept()

@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The commands of the app. No access to files, programs, the shell or the network.",
+  "local": true,
+  "windows": ["main"],
+  "permissions": [
+    "allow-state", "allow-refresh", "allow-connect", "allow-disconnect", "allow-reconnect", "allow-select",
+    "allow-set-chain", "allow-choose-chain", "allow-delete-chain", "allow-measure", "allow-change",
+    "allow-place-rules", "allow-remove-rule", "allow-geo", "allow-traffic", "allow-history", "allow-apps", "allow-app-icon",
+    "allow-connections", "allow-close", "allow-set-app-rule", "allow-set-autostart", "allow-profile",
+    "allow-save-profile", "allow-sign-in", "allow-verify-factor", "allow-cancel-factor", "allow-request-sign-up",
+    "allow-confirm-sign-up", "allow-request-reset", "allow-confirm-reset", "allow-sign-out",
+    "allow-logs", "allow-log-level", "allow-check-updates", "allow-download-update"
+  ]
+}

@@ -1,0 +1,40 @@
+[Unit]
+Description=Waevue VPN
+After=network.target systemd-resolved.service
+
+[Service]
+ExecStart="@HOME@/waevue-service" run
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=20
+RuntimeDirectory=waevue
+StateDirectory=waevue
+StateDirectoryMode=0700
+
+# Of the rights of root the service keeps only those for interfaces, routes and binding of sockets.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/etc/resolv.conf
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/net/tun rw
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

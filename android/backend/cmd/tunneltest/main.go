@@ -2,8 +2,8 @@
 //
 //	go run ./cmd/tunneltest            # prints how to start the test
 //
-// They listen on 127.0.0.1 only; an emulator reaches them as 10.0.2.2. The certificate and the user id
-// are made anew each time. See src/androidTest/java/app/waevue/demo/TunnelCheck.java.
+// They listen on 127.0.0.1 unless -listen says otherwise; an emulator reaches them as 10.0.2.2. The
+// certificate and the user id are made anew each time. desktop/tests/tunnel.sh takes the profiles with -json. See src/androidTest/java/app/waevue/demo/TunnelCheck.java.
 package main
 
 import (
@@ -46,6 +46,8 @@ const name = "vpn.example.org"
 func main() {
 	port := flag.Int("port", 18443, "the first of two ports")
 	host := flag.String("host", "10.0.2.2", "this computer as the phone sees it")
+	listen := flag.String("listen", "127.0.0.1", "address of the servers")
+	plain := flag.Bool("json", false, "print only the profiles, for the test of the desktop core")
 	flag.Parse()
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -68,13 +70,15 @@ func main() {
 		server := object{
 			"log": object{"loglevel": "warning", "access": ""},
 			"inbounds": []any{object{
-				"listen": "127.0.0.1", "port": *port + i, "protocol": "vless",
+				"listen": *listen, "port": *port + i, "protocol": "vless",
 				"settings": object{"decryption": "none", "clients": []any{object{"id": id.String()}}},
 				"streamSettings": object{"network": "tcp", "security": "tls", "tlsSettings": object{"certificates": []any{object{
 					"certificate": lines("CERTIFICATE", der), "key": lines("EC PRIVATE KEY", secret),
 				}}}},
 			}},
-			"outbounds": []any{object{"protocol": "freedom"}},
+			// The first server has to reach the second one, for the test of a chain. Xray keeps the users of
+			// a server away from private addresses otherwise.
+			"outbounds": []any{object{"protocol": "freedom", "settings": object{"finalRules": []any{object{"action": "allow"}}}}},
 		}
 		raw, _ := json.Marshal(server)
 		var c conf.Config
@@ -94,8 +98,12 @@ func main() {
 		}}})
 	}
 	raw, _ := json.Marshal(profiles)
-	fmt.Println("adb shell am instrument -w -e tunnel " + base64.RawURLEncoding.EncodeToString(raw) +
-		" app.waevue.demo.test/app.waevue.demo.EngineTest")
+	if *plain {
+		fmt.Println(string(raw))
+	} else {
+		fmt.Println("adb shell am instrument -w -e tunnel " + base64.RawURLEncoding.EncodeToString(raw) +
+			" app.waevue.demo.test/app.waevue.demo.EngineTest")
+	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt)
 	<-stop

@@ -2,7 +2,13 @@ module waevue/backend
 
 go 1.27.5
 
-require github.com/xtls/xray-core v1.260327.1-0.20261109052709-676eaf66f8f0
+require (
+	github.com/xtls/xray-core v1.260327.1-0.20261109052709-676eaf66f8f0
+	waevue.cfd/kit v0.0.0
+)
+
+// What the cores of the desktop apps have in common. The phones do not use it.
+replace waevue.cfd/kit => ./kit
 
 require (
 	github.com/apernet/quic-go v0.61.1-0.20260806010916-184d081eef3e // indirect

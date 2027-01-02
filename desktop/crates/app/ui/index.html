@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Waevue</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <!-- Icons: Lucide (ISC), as on the site. The mark is the one of the phone apps. -->
+  <svg hidden>
+    <symbol id="i-mark" viewBox="14 14 52 52"><path d="M20 47l16-28M21 64l16-28M42 44l16-28M43 61l16-28" stroke-width="5.5" stroke-linecap="butt"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.77.04"/></symbol>
+    <symbol id="i-routes" viewBox="0 0 24 24"><path d="M16 3h5v5M8 3H3v5M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3M15 9l6-6"/></symbol>
+    <symbol id="i-log" viewBox="0 0 24 24"><path d="M4 17l6-6-6-6M12 19h8"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><path d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0M7 20.66V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.66"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM9 12l2 2 4-4"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16M19 9l-5 5-4-4-3 3"/></symbol>
+    <symbol id="i-apps" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+    <symbol id="i-side" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 12h.01M19 12h.01M5 12h.01"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><path d="M4.93 4.93l14.14 14.14M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><path d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M12 14l4-4M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+    <symbol id="i-chain" viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12h8"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3zM9 13a3 3 0 1 0 6 0a3 3 0 1 0-6 0"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13"/></symbol>
+  </svg>
+
+  <aside>
+    <div class="brand"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>waevue</span>
+      <button id="side" class="icon" type="button"><svg aria-hidden="true"><use href="#i-side"/></svg></button></div>
+    <nav aria-label="Разделы">
+      <i id="glider" aria-hidden="true"></i>
+      <button type="button" data-tab="home"><svg aria-hidden="true"><use href="#i-power"/></svg><span>Подключение</span></button>
+      <button type="button" data-tab="stats"><svg aria-hidden="true"><use href="#i-chart"/></svg><span>Статистика</span></button>
+      <button type="button" data-tab="apps"><svg aria-hidden="true"><use href="#i-apps"/></svg><span>Приложения</span></button>
+      <button type="button" data-tab="routing"><svg aria-hidden="true"><use href="#i-routes"/></svg><span>Маршруты</span></button>
+      <button type="button" data-tab="log"><svg aria-hidden="true"><use href="#i-log"/></svg><span>Журнал</span></button>
+      <button type="button" data-tab="settings"><svg aria-hidden="true"><use href="#i-settings"/></svg><span>Настройки</span><i id="update-mark" class="mark" role="img" aria-label="Доступна новая версия" hidden></i></button>
+    </nav>
+    <button id="account" class="account" type="button"><span class="face" id="face-small"><svg aria-hidden="true"><use href="#i-user"/></svg></span><span class="text"><b id="account-name"></b><small id="account-note"></small></span></button>
+  </aside>
+
+  <main>
+    <section data-page="home">
+      <div class="hero">
+        <canvas id="plasma" aria-hidden="true"></canvas>
+        <p id="state" class="state" role="status"></p>
+        <div class="center">
+          <h1 id="place"><span></span><b></b></h1>
+          <p id="exit" class="lead"></p>
+          <button id="power" class="button" type="button"></button>
+          <p id="error" class="error" role="alert"></p>
+        </div>
+      </div>
+      <div id="split-traffic" class="splitter flat" role="separator" aria-orientation="horizontal" aria-label="Высота панели трафика" tabindex="0"></div>
+      <div id="traffic" class="panel flow">
+        <header>
+          <h2>Трафик</h2>
+          <p id="traffic-brief" class="brief"></p>
+          <button class="link" type="button" data-open="stats">Подробнее</button>
+          <button id="fold-traffic" class="icon" type="button"><svg aria-hidden="true"><use href="#i-down"/></svg></button>
+        </header>
+        <div class="body">
+          <dl class="numbers">
+            <div><dt><i class="key down"></i>Скачивание</dt><dd id="down-speed"></dd></div>
+            <div><dt><i class="key up"></i>Загрузка</dt><dd id="up-speed"></dd></div>
+            <div><dt>Получено</dt><dd id="down"></dd></div>
+            <div><dt>Отправлено</dt><dd id="up"></dd></div>
+            <div><dt>Время</dt><dd id="uptime"></dd></div>
+          </dl>
+          <div id="spark" class="chart" aria-hidden="true"></div>
+          <div id="usage" class="usage"><span id="usage-title"></span><b id="usage-text"></b><progress id="usage-bar" max="1" aria-labelledby="usage-title"></progress></div>
+        </div>
+      </div>
+      <div id="split-servers" class="splitter" role="separator" aria-orientation="vertical" aria-label="Ширина списка серверов" tabindex="0"></div>
+      <div id="servers-panel" class="panel servers-panel">
+        <header>
+          <h2>Серверы</h2>
+          <button id="measure" class="icon" type="button" title="Измерить пинг" aria-label="Измерить пинг"><svg><use href="#i-pulse"/></svg></button>
+          <button id="refresh" class="icon" type="button" title="Обновить список" aria-label="Обновить список"><svg><use href="#i-refresh"/></svg></button>
+          <button id="fold-servers" class="icon" type="button"><svg aria-hidden="true"><use href="#i-right"/></svg></button>
+        </header>
+        <div id="servers" class="servers" role="radiogroup" aria-label="Серверы"></div>
+        <p id="servers-note" class="hint"></p>
+        <button id="chain-new" class="link" type="button"><svg aria-hidden="true"><use href="#i-chain"/></svg>Собрать мультикаскад</button>
+      </div>
+    </section>
+
+    <section data-page="chain" class="page" hidden>
+      <button class="link back" type="button" data-open="home"><svg aria-hidden="true"><use href="#i-back"/></svg>Подключение</button>
+      <h1>Мультикаскад</h1>
+      <p class="hint">Трафик идёт через серверы сверху вниз, сайты видят адрес последнего. Каждый сервер добавляет пинг.</p>
+      <div class="two wide">
+        <div><h2>Цепочка</h2><ol id="hops" class="hops"></ol></div>
+        <div><h2>Добавить сервер</h2><div id="hop-options" class="hop-options"></div></div>
+      </div>
+      <div class="actions"><button id="chain-save" class="button" type="button">Сохранить и выбрать</button><button id="chain-delete" class="button secondary" type="button">Удалить цепочку</button><p id="chain-status" class="status" role="alert"></p></div>
+    </section>
+
+    <section data-page="stats" class="page" hidden>
+      <div class="title">
+        <h1>Статистика</h1>
+        <div id="span" class="segments" role="radiogroup" aria-label="Период">
+          <button type="button" role="radio" data-span="60">1 мин</button><button type="button" role="radio" data-span="300">5 мин</button><button type="button" role="radio" data-span="1800">30 мин</button>
+        </div>
+      </div>
+      <p id="stats-note" class="hint"></p>
+      <figure>
+        <figcaption><h2>Скорость</h2><ul class="legend"><li><i class="key down"></i>Скачивание <b id="legend-down"></b></li><li><i class="key up"></i>Загрузка <b id="legend-up"></b></li></ul></figcaption>
+        <div id="chart-speed" class="chart" tabindex="0" role="img"></div>
+      </figure>
+      <div class="three">
+        <figure><figcaption><h2>Через VPN</h2><b id="total-proxy" class="figure"></b></figcaption><div id="chart-proxy" class="chart small" tabindex="0" role="img"></div></figure>
+        <figure><figcaption><h2>Напрямую</h2><b id="total-direct" class="figure"></b></figcaption><div id="chart-direct" class="chart small" tabindex="0" role="img"></div></figure>
+        <figure><figcaption><h2>Заблокировано</h2><b id="total-block" class="figure"></b></figcaption><div id="chart-block" class="chart small" tabindex="0" role="img"></div></figure>
+      </div>
+      <table class="table">
+        <caption>За это подключение</caption>
+        <thead><tr><th scope="col">Маршрут</th><th scope="col">Получено</th><th scope="col">Отправлено</th><th scope="col">Сейчас скачивание</th><th scope="col">Сейчас загрузка</th></tr></thead>
+        <tbody id="routes-table"></tbody>
+      </table>
+    </section>
+
+    <section data-page="apps" class="page tall" hidden>
+      <div class="title">
+        <h1>Приложения</h1>
+        <input id="apps-search" type="search" placeholder="Найти приложение" aria-label="Найти приложение" spellcheck="false">
+      </div>
+      <p id="apps-note" class="hint"></p>
+      <div class="apps-area">
+        <div class="apps-table">
+          <div id="apps-head" class="app-row head"></div>
+          <div id="apps-list" role="listbox" aria-label="Приложения"></div>
+        </div>
+        <div id="drawer" class="panel drawer" hidden>
+          <header><span id="drawer-icon" class="app-icon"></span><h2 id="drawer-title"></h2><button id="drawer-menu" class="icon" type="button" title="Управление" aria-label="Управление"><svg><use href="#i-more"/></svg></button><button id="drawer-close" class="icon" type="button" title="Закрыть" aria-label="Закрыть"><svg><use href="#i-x"/></svg></button></header>
+          <p id="drawer-note" class="hint"></p>
+          <div id="drawer-list" class="connections"></div>
+        </div>
+      </div>
+    </section>
+
+    <section data-page="routing" class="page" hidden>
+      <h1>Маршруты</h1>
+      <div id="presets" class="presets"></div>
+      <p id="presets-note" class="hint"></p>
+      <h2>Мои правила</h2>
+      <form id="rule-form" class="rule-form" autocomplete="off">
+        <div class="combo">
+          <input id="rule-text" name="rule" placeholder="Сайт, адрес, сеть или список: youtube.com, geosite:google" aria-label="Правило" role="combobox" aria-expanded="false" aria-controls="hints" aria-autocomplete="list" spellcheck="false" autocapitalize="off">
+          <kbd id="rule-tab" title="Дополнить" hidden>Tab</kbd>
+          <div id="hints" class="hints" role="listbox" aria-label="Подсказки" hidden></div>
+        </div>
+        <button class="button submit" id="rule-add">Добавить</button>
+        <div id="rule-group" class="segments" role="radiogroup" aria-label="Действие">
+          <button type="button" role="radio" data-group="block">Блокировать</button><button type="button" role="radio" data-group="vpn">Через VPN</button><button type="button" role="radio" data-group="direct">Напрямую</button>
+        </div>
+        <p id="rule-status" class="hint" role="status"></p>
+        <button class="link" type="button" id="rule-cancel" hidden>Отмена</button>
+      </form>
+      <div class="three groups" id="groups"></div>
+      <p class="hint">Порядок проверки: блокировка, VPN, напрямую. Правила можно перетаскивать между списками.</p>
+    </section>
+
+    <section data-page="log" class="page tall" hidden>
+      <div class="title">
+        <h1>Журнал</h1>
+        <label class="inline"><input type="checkbox" role="switch" id="log-access">Соединения</label>
+        <select id="log-level" aria-label="Подробность">
+          <option value="0">Выключен</option><option value="1">Ошибки</option><option value="2" selected>Предупреждения</option>
+          <option value="3">Подробно</option><option value="4">Отладка</option>
+        </select>
+      </div>
+      <pre id="log" tabindex="0" aria-label="Записи журнала"></pre>
+      <p class="hint">Журнал хранится в памяти и стирается при отключении. С «Соединениями» в нём видны адреса сайтов.</p>
+    </section>
+
+    <section data-page="settings" class="page" hidden>
+      <div class="title">
+        <h1>Настройки</h1>
+        <div id="settings-tabs" class="segments" role="tablist" aria-label="Разделы настроек">
+          <button type="button" role="tab" data-part="app">Приложение</button><button type="button" role="tab" data-part="network">Сеть</button><button type="button" role="tab" data-part="core">Ядро</button><button type="button" role="tab" data-part="updates">Обновления</button>
+        </div>
+      </div>
+      <p id="settings-status" class="status" role="alert"></p>
+
+      <div class="part options" data-part-page="app">
+        <label><span>Запускать вместе с системой<small id="autostart-note"></small></span><input type="checkbox" role="switch" id="autostart"></label>
+        <label><span>Запускать свёрнутым в трей</span><input type="checkbox" role="switch" data-set="hidden"></label>
+        <label><span>Подключаться при запуске</span><input type="checkbox" role="switch" data-set="connect"></label>
+        <label><span>При закрытии окна</span><select data-set="close"><option value="tray">Свернуть в трей</option><option value="quit">Отключить VPN и выйти</option></select></label>
+        <label><span>Обновлять список серверов</span><select data-set="refresh" data-number><option value="15">Каждые 15 минут</option><option value="60">Каждый час</option><option value="360">Каждые 6 часов</option><option value="0">При запуске и вручную</option></select></label>
+        <label><span>Измерять пинг</span><select data-set="ping"><option value="proxy">Через сервер, быстро</option><option value="each">Через сервер, по очереди</option><option value="direct">До самого сервера</option></select></label>
+        <label><span>Анимации</span><input type="checkbox" role="switch" data-set="animations"></label>
+        <div><span>Расположение панелей</span><button id="reset-layout" class="button secondary" type="button">Сбросить</button></div>
+      </div>
+
+      <div class="part" data-part-page="network" hidden>
+        <div class="options">
+          <div><span>Сетевой интерфейс<small>Создаётся при каждом подключении. Настройки прокси в системе не меняются.</small></span><b id="interface"></b></div>
+          <label id="strict"><span>Блокировать трафик в обход VPN<small id="strict-note"></small></span><input type="checkbox" role="switch" data-set="strict"></label>
+          <label><span>IPv6 через VPN<small>Нужна поддержка на сервере. Выключенный IPv6 блокируется.</small></span><input type="checkbox" role="switch" data-set="ipv6"></label>
+          <label><span>Размер пакета (MTU)<small>Уменьшите, если сайты открываются не полностью или загрузка зависает.</small></span><select data-set="mtu" data-number><option value="1280">1280</option><option value="1360">1360</option><option value="1400">1400, обычный</option><option value="1420">1420</option><option value="1500">1500</option></select></label>
+        </div>
+        <form id="dns" class="options">
+          <label><span>DNS</span><select name="dns"><option value="cloudflare">Cloudflare, 1.1.1.1</option><option value="quad9">Quad9, 9.9.9.9</option><option value="own">Свой</option></select></label>
+          <div id="own-dns" class="options">
+            <label><span>Основной сервер</span><input name="dns1" placeholder="Публичный IP-адрес" spellcheck="false"></label>
+            <label><span>Дополнительный</span><input name="dns2" placeholder="Необязательно" spellcheck="false"></label>
+            <div><span></span><button class="button submit">Сохранить DNS</button></div>
+          </div>
+        </form>
+      </div>
+
+      <div class="part" data-part-page="core" hidden>
+        <div id="cores" class="options" role="radiogroup" aria-label="Ядро"></div>
+        <p class="hint">Если сервер не подключается или работает медленно, попробуйте другое ядро.</p>
+      </div>
+
+      <div class="part" data-part-page="updates" hidden>
+        <div class="options">
+          <div><span>Установленная версия<small id="kind"></small></span><b id="installed"></b></div>
+          <label><span>Проверять автоматически<small>При запуске и раз в 6 часов. Сервер узнаёт только систему и версию приложения.</small></span><input type="checkbox" role="switch" data-set="updates"></label>
+        </div>
+        <div id="release" class="box release" hidden>
+          <h2 id="release-title"></h2>
+          <p id="release-required" class="warning">Обновление обязательное: установленная версия может перестать работать.</p>
+          <p id="release-notes" class="notes"></p>
+          <div class="actions"><button id="download" class="button" type="button"><svg aria-hidden="true"><use href="#i-download"/></svg>Скачать</button><p id="release-hint" class="hint"></p></div>
+        </div>
+        <div class="actions"><button id="check" class="button secondary" type="button">Проверить обновления</button><p id="update-status" class="status" role="alert"></p></div>
+      </div>
+    </section>
+
+    <section data-page="account" class="page" hidden>
+      <div class="member">
+        <button id="avatar" class="face large" type="button" title="Изменить фото" aria-label="Изменить фото"><span id="initial"></span><i><svg aria-hidden="true"><use href="#i-camera"/></svg></i></button>
+        <div><h1 id="member-name"></h1><p id="member-mail" class="hint"></p></div>
+        <button id="profile-edit" class="button secondary" type="button"><svg aria-hidden="true"><use href="#i-pencil"/></svg>Изменить профиль</button>
+      </div>
+      <form id="profile-form" class="box" hidden>
+        <div class="two">
+          <label>Имя<input name="name" autocomplete="name" maxlength="80" required></label>
+          <label>Никнейм<input name="username" autocomplete="username" maxlength="40" spellcheck="false" autocapitalize="off" required></label>
+        </div>
+        <input id="avatar-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <div class="actions"><button class="button submit">Сохранить</button><button id="avatar-pick" class="button secondary" type="button">Выбрать фото</button><button id="avatar-remove" class="link" type="button">Удалить фото</button><button id="profile-cancel" class="link" type="button">Отмена</button></div>
+        <p class="status" role="alert"></p>
+      </form>
+      <p id="profile-status" class="status" role="status"></p>
+      <dl class="facts">
+        <div><dt>Тариф</dt><dd id="account-plan"></dd></div>
+        <div><dt>До окончания</dt><dd id="account-days"></dd></div>
+        <div><dt>Баланс</dt><dd id="account-balance"></dd></div>
+      </dl>
+      <figure>
+        <figcaption><h2>Трафик на этом компьютере</h2><p id="days-total" class="hint"></p></figcaption>
+        <div class="days"><div id="days-map" role="img" tabindex="0" aria-label="Трафик по дням за 18 недель"></div><div id="days-list" class="days-list"></div></div>
+      </figure>
+      <p id="volatile" class="hint" hidden>Хранилище паролей системы недоступно. После перезапуска приложения понадобится войти снова.</p>
+      <div class="actions"><button id="sign-out" class="button secondary" type="button"><svg aria-hidden="true"><use href="#i-exit"/></svg>Выйти из аккаунта</button><p id="account-status" class="status" role="alert"></p></div>
+    </section>
+
+    <section data-page="login" class="auth" hidden>
+      <div><h1><span>Вход в</span><b>waevue</b></h1></div>
+      <form id="login-form">
+        <label>Почта или никнейм<input name="login" autocomplete="username" spellcheck="false" autocapitalize="off" required></label>
+        <label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
+        <p class="status" role="alert"></p>
+        <button class="button submit">Войти</button>
+        <div class="links">
+          <button class="link" type="button" data-open="signup">Создать аккаунт</button>
+          <button class="link" type="button" data-open="reset">Забыли пароль?</button>
+        </div>
+      </form>
+      <form id="factor-form" hidden>
+        <p class="hint" id="factor-text"></p>
+        <label>Код<input name="code" autocomplete="one-time-code" spellcheck="false" required></label>
+        <p class="status" role="alert"></p>
+        <button class="button submit">Подтвердить</button>
+        <div class="links"><button class="link" type="button" id="factor-cancel">Отмена</button></div>
+      </form>
+    </section>
+
+    <section data-page="signup" class="auth" hidden>
+      <div><button class="link" type="button" data-open="login"><svg aria-hidden="true"><use href="#i-back"/></svg>Вход</button><h1><span>Новый</span><b>аккаунт</b></h1></div>
+      <form class="mail" data-command="request_sign_up">
+        <label>Почта<input name="email" type="email" autocomplete="email" placeholder="name@example.com" required></label>
+        <p class="status" role="alert"></p>
+        <button class="button submit">Отправить код</button>
+      </form>
+      <form class="code" data-command="confirm_sign_up" hidden>
+        <p class="hint">Мы отправили код из 6 цифр, он действует 10 минут.</p>
+        <label>Код из письма<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+        <label>Никнейм<input name="username" autocomplete="username" spellcheck="false" required></label>
+        <label>Пароль, от 8 символов<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+        <label>Код приглашения, если есть<input name="invite" autocomplete="off" spellcheck="false"></label>
+        <p class="status" role="alert"></p>
+        <button class="button submit">Создать аккаунт</button>
+        <div class="links"><button class="link again" type="button"></button></div>
+      </form>
+    </section>
+
+    <section data-page="reset" class="auth" hidden>
+      <div><button class="link" type="button" data-open="login"><svg aria-hidden="true"><use href="#i-back"/></svg>Вход</button><h1><span>Новый</span><b>пароль</b></h1><p class="lead">После смены пароля нужно войти заново на всех устройствах.</p></div>
+      <form class="mail" data-command="request_reset">
+        <label>Почта аккаунта<input name="email" type="email" autocomplete="email" placeholder="name@example.com" required></label>
+        <p class="status" role="alert"></p>
+        <button class="button submit">Отправить код</button>
+      </form>
+      <form class="code" data-command="confirm_reset" hidden>
+        <p class="hint">Если такой аккаунт есть, на почту придёт код из 6 цифр.</p>
+        <label>Код из письма<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+        <label>Новый пароль, от 8 символов<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+        <p class="status" role="alert"></p>
+        <button class="button submit">Сменить пароль</button>
+        <div class="links"><button class="link again" type="button"></button></div>
+      </form>
+    </section>
+    <div id="stale" class="stale" role="status" hidden><p>Новые настройки заработают после переподключения.</p><button id="reconnect" class="button" type="button">Переподключиться</button></div>
+  </main>
+
+  <div id="menu" class="menu" role="menu" hidden></div>
+  <div id="tip" class="tip" hidden></div>
+  <dialog id="dialog"><form method="dialog"><h2 id="dialog-title"></h2><p id="dialog-text" class="hint"></p><div id="dialog-body"></div><p id="dialog-status" class="status" role="alert"></p><div class="actions"><button id="dialog-yes" class="button" value="yes"></button><button class="button secondary" value="no" formnovalidate>Отмена</button></div></form></dialog>
+</body>
+</html>

@@ -12,6 +12,7 @@
 |---|---|---|---|
 | Android | `android/build.gradle` | `versionName` | `versionCode` |
 | iOS | `ios/Config/Waevue.xcconfig` | `MARKETING_VERSION` | `CURRENT_PROJECT_VERSION` |
+| Windows, macOS, Linux | `desktop/Cargo.toml` | `version` | нет |
 
 - Обычно увеличивайте последнюю цифру: `1.8.2` → `1.8.3`. Первые две меняйте, только если об этом просит владелец проекта.
 - Номер сборки увеличивайте на 1 при каждом изменении версии. Он никогда не уменьшается.

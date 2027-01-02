@@ -1,0 +1,30 @@
+{
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": {
+      "../../target/stage/waevue-service.exe": "waevue-service.exe",
+      "../../target/stage/waevue-engine.exe": "waevue-engine.exe",
+      "../../target/stage/waevue-mihomo.exe": "waevue-mihomo.exe",
+      "../../target/stage/wintun.dll": "wintun.dll",
+      "../../target/stage/geoip.dat": "geoip.dat",
+      "../../target/stage/geosite.dat": "geosite.dat",
+      "../../bundle/NOTICE.txt": "licenses/NOTICE.txt",
+      "../../bundle/LICENSE-Font.txt": "licenses/LICENSE-Font.txt",
+      "../../bundle/LICENSE-Lucide.txt": "licenses/LICENSE-Lucide.txt",
+      "../../target/stage/NOTICE-Rust.txt": "licenses/NOTICE-Rust.txt",
+      "../../target/stage/NOTICE-mihomo.txt": "licenses/NOTICE-mihomo.txt",
+      "../../cores/mihomo/LICENSE": "licenses/LICENSE-mihomo.txt",
+      "../../../android/src/main/assets/NOTICE-Go.txt": "licenses/NOTICE-Go.txt",
+      "../../../android/src/main/assets/LICENSE-Xray.txt": "licenses/LICENSE-Xray.txt",
+      "../../../android/src/main/assets/LICENSE-GeoSite.txt": "licenses/LICENSE-GeoSite.txt"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "../../bundle/service.nsh",
+        "languages": ["Russian", "English"]
+      }
+    }
+  }
+}

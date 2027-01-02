@@ -1,0 +1,22 @@
+{
+  "bundle": {
+    "targets": ["app", "dmg"],
+    "resources": {
+      "../../target/stage/waevue-service": "waevue-service",
+      "../../target/stage/waevue-engine": "waevue-engine",
+      "../../target/stage/waevue-mihomo": "waevue-mihomo",
+      "../../target/stage/geoip.dat": "geoip.dat",
+      "../../target/stage/geosite.dat": "geosite.dat",
+      "../../bundle/NOTICE.txt": "licenses/NOTICE.txt",
+      "../../bundle/LICENSE-Font.txt": "licenses/LICENSE-Font.txt",
+      "../../bundle/LICENSE-Lucide.txt": "licenses/LICENSE-Lucide.txt",
+      "../../target/stage/NOTICE-Rust.txt": "licenses/NOTICE-Rust.txt",
+      "../../target/stage/NOTICE-mihomo.txt": "licenses/NOTICE-mihomo.txt",
+      "../../cores/mihomo/LICENSE": "licenses/LICENSE-mihomo.txt",
+      "../../../android/src/main/assets/NOTICE-Go.txt": "licenses/NOTICE-Go.txt",
+      "../../../android/src/main/assets/LICENSE-Xray.txt": "licenses/LICENSE-Xray.txt",
+      "../../../android/src/main/assets/LICENSE-GeoSite.txt": "licenses/LICENSE-GeoSite.txt"
+    },
+    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-" }
+  }
+}
