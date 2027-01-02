@@ -2,6 +2,7 @@ package kit
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"time"
 )
@@ -12,21 +13,52 @@ import (
 type IPv6 struct {
 	Tracker *Tracker
 	Log     func(string)
+	// Announce tells the system whether its programs can use IPv6, see AnnounceIPv6.
+	Announce func(works bool) error
 
-	mu    sync.Mutex
-	turn  int
-	works bool
+	mu        sync.Mutex
+	auto, off bool
+	turn      int
+	works     bool
+	announced bool
 }
 
-// Look finds out whether the server behind dial reaches IPv6. Without auto that is only for the user to
-// know, and the addresses go to the server in any case.
-func (s *IPv6) Look(dial Dial, auto bool) {
+// Start takes what the user has chosen for a new tunnel.
+func (s *IPv6) Start(tunnel Tunnel, routes json.RawMessage, dial Dial) {
+	var chosen struct {
+		IPv6 *bool `json:"ipv6"`
+	}
+	_ = json.Unmarshal(routes, &chosen)
 	s.mu.Lock()
+	s.auto, s.off = tunnel.Auto6, !tunnel.IPv6 || chosen.IPv6 != nil && !*chosen.IPv6
+	s.mu.Unlock()
+	s.Look(dial)
+}
+
+// Stop belongs to the end of the tunnel.
+func (s *IPv6) Stop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.turn++
+	s.works = false
+	s.announce(false)
+}
+
+// Look finds out whether the server behind dial reaches IPv6. When IPv6 is always on that is only for the user
+// to know, and the addresses go to the server in any case.
+func (s *IPv6) Look(dial Dial) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.turn++
 	turn := s.turn
 	s.works = false
-	s.Tracker.RefuseIPv6(auto)
-	s.mu.Unlock()
+	if s.off {
+		return
+	}
+	s.Tracker.RefuseIPv6(s.auto)
+	if !s.auto {
+		s.announce(true)
+	}
 	go func() {
 		// A server that does not answer at all says nothing about IPv6.
 		for silent := 0; silent < 20; silent++ {
@@ -44,8 +76,8 @@ func (s *IPv6) Look(dial Dial, auto bool) {
 		// Once more: one lost packet must not turn IPv6 off until the next connection.
 		if ReachesIPv6(dial) {
 			s.settle(turn)
-		} else if s.isLast(turn) && auto {
-			s.Log("сервер не поддерживает IPv6, в туннеле остаётся IPv4")
+		} else {
+			s.giveUp(turn)
 		}
 	}()
 }
@@ -69,7 +101,28 @@ func (s *IPv6) settle(turn int) {
 	if s.turn == turn {
 		s.works = true
 		s.Tracker.RefuseIPv6(false)
+		s.announce(true)
 		s.Log("сервер поддерживает IPv6")
+	}
+}
+
+func (s *IPv6) giveUp(turn int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.turn == turn && s.auto {
+		s.announce(false)
+		s.Log("сервер не поддерживает IPv6, в туннеле остаётся IPv4")
+	}
+}
+
+// announce is called under the lock, and only for news: programs may take it for another network.
+func (s *IPv6) announce(works bool) {
+	if s.Announce == nil || works == s.announced {
+		return
+	}
+	s.announced = works
+	if err := s.Announce(works); err != nil {
+		s.Log("системе не сообщено об IPv6: " + err.Error())
 	}
 }
 
