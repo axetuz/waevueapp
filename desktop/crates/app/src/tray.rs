@@ -11,16 +11,17 @@ use tauri::{
 };
 use waevue_ipc::Phase;
 
-/// The strokes of the mark on a field of 24 by 24, as in the notifications of the phone app.
+/// The strokes of the mark on a field of 52 by 52, the ones of `i-mark` in ui/index.html less its corner.
+const FIELD: f32 = 52.0;
 const STROKES: [[f32; 4]; 4] = [
-    [3.0, 15.0, 8.0, 6.0],
-    [4.0, 21.0, 9.0, 12.0],
-    [15.0, 12.0, 20.0, 3.0],
-    [16.0, 18.0, 21.0, 9.0],
+    [6.0, 33.0, 22.0, 5.0],
+    [7.0, 50.0, 23.0, 22.0],
+    [28.0, 30.0, 44.0, 2.0],
+    [29.0, 47.0, 45.0, 19.0],
 ];
-const WIDTH: f32 = 2.4;
+const WIDTH: f32 = 5.5;
 /// Nobody tells the colour of a Linux panel: a thin dark edge keeps the white mark visible on a light one.
-const EDGE: f32 = if cfg!(target_os = "linux") { 1.4 } else { 0.0 };
+const EDGE: f32 = if cfg!(target_os = "linux") { 3.0 } else { 0.0 };
 
 pub struct Tray {
     icon: TrayIcon,
@@ -112,7 +113,7 @@ fn mark(light: bool) -> Image<'static> {
     let shade = if light { 0x17 } else { 0xff };
     let pixels = (0..size * size).flat_map(|i| {
         let (x, y) = ((i % size) as f32, (i / size) as f32);
-        let scale = 24.0 / size as f32;
+        let scale = FIELD / size as f32;
         let ink = coverage(x, y, scale, WIDTH);
         let edge = if EDGE > 0.0 {
             coverage(x, y, scale, WIDTH + EDGE) * 0.6
@@ -198,16 +199,16 @@ mod tests {
             let image = mark(light);
             let size = image.width();
             let at = |x: f32, y: f32| {
-                let place = |n: f32| (n / 24.0 * size as f32) as u32;
+                let place = |n: f32| (n / FIELD * size as f32) as u32;
                 let i = (place(y) * size + place(x)) as usize * 4;
                 <[u8; 4]>::try_from(&image.rgba()[i..i + 4]).unwrap()
             };
-            for (x, y) in [(0.0, 0.0), (23.9, 23.9), (0.0, 23.9), (12.0, 1.0)] {
+            for (x, y) in [(0.0, 0.0), (51.9, 51.9), (0.0, 51.9), (28.0, 1.0)] {
                 assert_eq!(at(x, y)[3], 0);
             }
             let shade = if light { 0x17 } else { 0xff };
             // The middle of two strokes. A small icon has no pixel that they fill completely.
-            for (x, y) in [(5.5, 10.5), (18.5, 13.5)] {
+            for (x, y) in [(14.0, 19.0), (37.0, 33.0)] {
                 let [red, green, blue, alpha] = at(x, y);
                 assert!([red, green, blue] == [shade; 3] && alpha > 200, "{alpha}");
             }

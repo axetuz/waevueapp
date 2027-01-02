@@ -1,7 +1,7 @@
 // The connection, and what every page has around it. The window only draws what the Rust side tells it and
 // passes on what the user wants.
 
-import { $, INTERFACES, act, all, current, flag, onView, parts, show, update } from './state.js';
+import { $, act, all, current, flag, onView, parts, show, update } from './state.js';
 import { plasma } from './plasma.js';
 import './layout.js';
 import './servers.js';
@@ -54,9 +54,14 @@ onView((view) => {
   else heading($('place'), 'waevue', 'VPN');
 
   const state = $('state');
-  state.textContent = status.foreign ? 'Включён другим пользователем' : view.step ?? (status.phase === 'starting' ? 'Подключаемся…'
-    : status.phase === 'stopping' ? 'Отключаемся…' : on ? `Подключено, интерфейс ${INTERFACES[view.system]}` : status.phase === 'failed' ? 'Соединение потеряно' : 'Не подключено');
-  state.className = `state ${busy || status.phase === 'failed' ? 'warn' : on ? 'good' : ''}`;
+  const text = status.foreign ? 'Включён другим пользователем' : view.step ?? (status.phase === 'starting' ? 'Подключаемся…'
+    : status.phase === 'stopping' ? 'Отключаемся…' : on ? 'Подключено' : status.phase === 'failed' ? 'Соединение потеряно' : 'Не подключено');
+  // Only when it has changed: a screen reader says it, and it moves.
+  if (state.lastChild.textContent !== text) {
+    state.lastChild.textContent = text;
+    appear(state.lastChild);
+  }
+  state.className = `state ${busy ? 'warn busy' : status.phase === 'failed' ? 'warn' : on ? 'good' : ''}`;
   const { exit } = view;
   $('exit').textContent = on && !busy && !status.foreign
     ? !exit ? 'Проверяем соединение…' : exit.ms > 0 ? [exit.ip && `${flag(exit.country)} ${exit.ip}`, `${exit.ms} мс`].filter(Boolean).join('  ·  ')
