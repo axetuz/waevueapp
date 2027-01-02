@@ -30,6 +30,7 @@ import (
 	_ "github.com/xtls/xray-core/app/log"
 	_ "github.com/xtls/xray-core/app/proxyman/inbound"
 	_ "github.com/xtls/xray-core/app/proxyman/outbound"
+	_ "github.com/xtls/xray-core/app/router"
 	"github.com/xtls/xray-core/common/uuid"
 	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/infra/conf"
@@ -83,7 +84,11 @@ func main() {
 					"certificate": lines("CERTIFICATE", der), "key": lines("EC PRIVATE KEY", secret),
 				}}}},
 			}},
-			"outbounds": []any{out},
+			"outbounds": []any{out, instead(out, "dns6", "1.1.1.1:443"), instead(out, "web6", "104.16.132.229:443")},
+			"routing": object{"rules": []any{
+				object{"type": "field", "ip": []string{"2606:4700:4700::/48"}, "outboundTag": "dns6"},
+				object{"type": "field", "ip": []string{"::/0"}, "outboundTag": "web6"},
+			}},
 		}
 		raw, _ := json.Marshal(server)
 		var c conf.Config
@@ -112,6 +117,14 @@ func main() {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt)
 	<-stop
+}
+
+func instead(out object, tag, target string) object {
+	made := object{"tag": tag, "protocol": "freedom", "settings": object{"redirect": target, "finalRules": []any{object{"action": "allow"}}}}
+	if stream := out["streamSettings"]; stream != nil {
+		made["streamSettings"] = stream
+	}
+	return made
 }
 
 func check(err error) {
