@@ -1,14 +1,15 @@
+# A push to main makes a release, a push to a dev branch makes a pre-release.
 name: Mobile release
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'dev/**']
 
 permissions:
   contents: read
 
 concurrency:
-  group: mobile-release-main
+  group: mobile-release-${{ github.ref_name }}
   cancel-in-progress: false
 
 defaults:
@@ -153,16 +154,24 @@ jobs:
           cd dist
           sha256sum *.apk *.ipa > SHA256SUMS
           tag="android-$ANDROID-ios-$IOS-r$GITHUB_RUN_NUMBER"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Waevue | Android $ANDROID | iOS $IOS" \
+          title="Waevue | Android $ANDROID | iOS $IOS"
+          flags=()
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            tag="${GITHUB_REF_NAME//\//-}-$tag"
+            title="$title | $GITHUB_REF_NAME"
+            flags=(--prerelease)
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" "${flags[@]}" \
+            --title "$title" \
             --notes "Android APK ($SIGNING). iOS IPA (unsigned). Commit $GITHUB_SHA." \
             *.apk *.ipa SHA256SUMS
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   # Tells the server about the new version, and the apps offer it. A job of its own: it can be run again
   # after a failure without making another GitHub release. The server updates a version it already knows.
-  # Android only: the IPA is unsigned, users cannot install it from a link.
+  # Android only: the IPA is unsigned, users cannot install it from a link. Pre-releases are not offered.
   announce:
+    if: github.ref == 'refs/heads/main'
     needs: [android, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 5
