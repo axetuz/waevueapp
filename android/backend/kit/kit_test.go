@@ -373,22 +373,23 @@ func TestIPv6WaitsForTheServer(t *testing.T) {
 		t.Error("IPv6 stays out")
 	}
 	// Another server takes a moment to answer. The system hears of it only when it has no IPv6.
-	if six.Look(dead); !slices.Equal(told, []bool{true}) {
+	if six.Look(dead); !slices.Equal(told, []bool{false, true}) {
 		t.Error("told", told)
 	}
-	if six.giveUp(six.turn); !slices.Equal(told, []bool{true, false}) {
+	if six.giveUp(six.turn); !slices.Equal(told, []bool{false, true, false}) {
 		t.Error("told", told)
 	}
+	told = nil
 	six.Start(Tunnel{IPv6: true}, nil, dead)
-	if six.Works() || route("[2001:db8::1]:443", Proxy) != Proxy || !slices.Equal(told, []bool{true, false, true}) {
+	if six.Works() || route("[2001:db8::1]:443", Proxy) != Proxy || !slices.Equal(told, []bool{false, true}) {
 		t.Error("IPv6 that is always on waits", told)
 	}
-	if six.Stop(); !slices.Equal(told, []bool{true, false, true, false}) {
+	if six.Stop(); !slices.Equal(told, []bool{false, true, false}) {
 		t.Error("told", told)
 	}
 	last := six.turn + 1
 	six.Start(Tunnel{IPv6: true}, json.RawMessage(`{"mask":1,"ipv6":false}`), dead)
-	if len(told) != 4 || six.turn != last || six.Works() {
+	if told[len(told)-1] || six.turn != last || six.Works() {
 		t.Error("IPv6 that is off", told)
 	}
 }

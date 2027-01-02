@@ -31,6 +31,9 @@ func (s *IPv6) Start(tunnel Tunnel, routes json.RawMessage, dial Dial) {
 	_ = json.Unmarshal(routes, &chosen)
 	s.mu.Lock()
 	s.auto, s.off = tunnel.Auto6, !tunnel.IPv6 || chosen.IPv6 != nil && !*chosen.IPv6
+	// A core that was killed may have left its word.
+	s.announced = true
+	s.announce(false)
 	s.mu.Unlock()
 	s.Look(dial)
 }

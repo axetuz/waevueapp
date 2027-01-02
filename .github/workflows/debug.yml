@@ -34,6 +34,6 @@ jobs:
         run: |
           sudo pkill -f /opt/waevue || true
           for try in "variants xray tunneltest" "variants mihomo tunneltest"; do
-            echo "=== $try"; sudo perl -e 'alarm 130; exec @ARGV' python3 look.py $try || true; sleep 2
+            echo "=== $try"; sudo perl -e 'alarm 110; exec @ARGV' python3 look.py $try || true; sleep 2
             sudo pkill -f /opt/waevue || true; sleep 1
           done

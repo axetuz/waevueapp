@@ -74,6 +74,9 @@ for name in ['waevue-service', 'waevue-engine', 'waevue-mihomo', 'geoip.dat', 'g
     shutil.copyfile(f'{folder}/{name}', f'{HOME}/{name}')
     os.chmod(f'{HOME}/{name}', 0o755)
 card = run("route -n get default | awk '/interface:/ {print $2}'")
+# Two lines for each: (1) Ethernet / (Hardware Port: Ethernet, Device: en0)
+order = run('networksetup -listnetworkserviceorder').split('\n')
+network = next(name.split(') ', 1)[1] for name, port in zip(order, order[1:]) if port.endswith(f'Device: {card})'))
 # The servers are on this computer as well: what they open must not come back into the tunnel.
 servers = subprocess.Popen([f'{HOME}/tunneltest', '-json', '-listen', '0.0.0.0', '-interface', card,
                             '-host', run(f'ipconfig getifaddr {card}')], stdout=subprocess.PIPE, text=True)
@@ -102,16 +105,16 @@ for core, program in [('xray', 'waevue-engine'), ('mihomo', 'waevue-mihomo')]:
     check('IPv6 comes by itself', until(lambda: call('info')['Ok']['ipv6'], 10), call('logs', after=0))
     check('addresses of IPv6 open', six('https://[2606:4700:4700::1111]/')[0] == '301', call('logs', after=0))
     # The system asks for such addresses only when it believes that there is IPv6.
-    check('names have them too', until(lambda: ':' in six('https://one.one.one.one/', '')[-1], 10), run('scutil --nwi; scutil --dns | head -20'))
+    check('names have them too', until(lambda: six('https://one.one.one.one/')[-1].startswith('2606:'), 10), run('scutil --nwi; scutil --dns | head -20'))
     # A core that stands still for a while sees the same as one whose computer sleeps.
     run(f'pkill -STOP {program}')
     time.sleep(13)
     run(f'pkill -CONT {program}')
     woken = until(lambda: 'соединение восстановлено' in json.dumps(call('logs', after=0), ensure_ascii=False), 12)
     check('wakes up', woken and site('https://example.com') == '200', call('logs', after=0))
-    run(f'ipconfig set {card} NONE; ifconfig {card} down')
+    run(f'networksetup -setnetworkserviceenabled "{network}" off')
     time.sleep(5)
-    run(f'ifconfig {card} up; ipconfig set {card} DHCP')
+    run(f'networksetup -setnetworkserviceenabled "{network}" on')
     check('lives on after the network was gone', until(lambda: site('https://example.com') == '200', 40), call('logs', after=0))
     check('disconnects', call('disconnect') == {'Ok': None})
     check('everything is as before', (dns(), routes()) == before, (dns(), routes(), before))

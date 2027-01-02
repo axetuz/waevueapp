@@ -151,7 +151,7 @@ mod system {
     }
 
     pub fn restore_after_crash() {
-        forget_ipv6();
+        forget_service();
         let Ok(text) = fs::read(SAVED) else { return };
         let before: BTreeMap<String, Vec<String>> =
             serde_json::from_slice(&text).unwrap_or_default();
@@ -169,7 +169,9 @@ mod system {
 
     /// A core takes back itself what it has told the system about IPv6, unless it was killed. See
     /// android/backend/kit/announce_darwin.go.
-    fn forget_ipv6() {
+    fn forget_service() {
+        const LINES: &[u8] = b"remove State:/Network/Service/waevue/IPv6\n\
+            remove State:/Network/Service/waevue/IPv4\nquit\n";
         let scutil = Command::new("/usr/sbin/scutil")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -177,7 +179,7 @@ mod system {
             .spawn();
         if let Ok(mut scutil) = scutil {
             if let Some(mut input) = scutil.stdin.take() {
-                let _ = input.write_all(b"remove State:/Network/Service/waevue/IPv6\nquit\n");
+                let _ = input.write_all(LINES);
             }
             let _ = scutil.wait();
         }
