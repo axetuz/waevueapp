@@ -385,6 +385,7 @@ impl Service {
             "apps": tunnel.apps,
             "tunnel": {
                 "mtu": tunnel.mtu, "dns": tunnel.dns, "ads": tunnel.ads, "strict": tunnel.strict, "ipv6": has_ipv6(),
+                "auto6": tunnel.auto_ipv6,
             },
         });
         let mut started = engine

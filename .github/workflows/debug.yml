@@ -1,0 +1,27 @@
+name: Debug Linux tunnel
+on:
+  push:
+    branches: [debug/linux6]
+permissions:
+  contents: read
+concurrency: { group: debug-linux6, cancel-in-progress: true }
+jobs:
+  tunnel:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: android/backend/go.mod, cache-dependency-path: '**/go.sum' }
+      - name: Build
+        run: |
+          rustup toolchain install stable --profile minimal; rustup default stable
+          root=$PWD; mkdir stage; cp android/src/main/assets/geo*.dat stage/
+          (cd desktop && cargo build --release -p waevue-service && cp target/release/waevue-service "$root/stage/") &
+          export CGO_ENABLED=0
+          (cd android/backend && go build -tags waevue_desktop -ldflags '-s -w -checklinkname=0' -o "$root/stage/waevue-engine" . && go build -ldflags '-checklinkname=0' -o "$root/stage/tunneltest" ./cmd/tunneltest)
+          (cd desktop/cores/mihomo && go build -tags with_gvisor -ldflags '-s -w' -o "$root/stage/waevue-mihomo" .)
+          wait; ls -la stage
+      - name: Real tunnel
+        run: sh desktop/tests/tunnel.sh stage

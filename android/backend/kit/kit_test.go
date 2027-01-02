@@ -349,6 +349,73 @@ func TestInspect(t *testing.T) {
 	}
 }
 
+func TestIPv6WaitsForTheServer(t *testing.T) {
+	tr := tracker()
+	route := func(target string, route Route) Route { return tr.Open(flow(1001, target), route, func() {}).Route }
+	dead := func(context.Context, netip.AddrPort) (net.Conn, error) { return nil, errors.New("dead") }
+	six := IPv6{Tracker: tr, Log: func(string) {}}
+	six.Look(dead, true)
+	if route("[2001:db8::1]:443", Proxy) != Block || route("192.0.2.1:443", Proxy) != Proxy || route("[2001:db8::1]:443", Direct) != Direct {
+		t.Error("IPv6 went to a server that may not reach it")
+	}
+	if tr.SetRules([]Rule{{App: filepath.FromSlash("/bin/one"), Route: "vpn"}}); route("[2001:db8::1]:443", Direct) != Block {
+		t.Error("also by the rule of a program")
+	}
+	// The answer of a server that is no longer in use does not count.
+	old := six.turn
+	six.Look(dead, true)
+	if six.settle(old); six.Works() || route("[2001:db8::1]:443", Proxy) != Block {
+		t.Error("an old answer let IPv6 in")
+	}
+	if six.settle(six.turn); !six.Works() || route("[2001:db8::1]:443", Proxy) != Proxy {
+		t.Error("IPv6 stays out")
+	}
+	if six.Look(dead, false); six.Works() || route("[2001:db8::1]:443", Proxy) != Proxy {
+		t.Error("IPv6 that is always on waits")
+	}
+}
+
+func TestRevival(t *testing.T) {
+	if len(homeAddresses()) == 0 {
+		t.Skip("no network")
+	}
+	try := func(answers ...bool) (renewed int, gaveUp bool) {
+		r := Revival{Renew: func() { renewed++ }, GiveUp: func() { gaveUp = true }, Log: func(string) {}, patience: 1}
+		r.Alive = func() bool {
+			if len(answers) == 0 {
+				return false
+			}
+			answer := answers[0]
+			answers = answers[1:]
+			return answer
+		}
+		r.revive(&clock{stop: make(chan struct{}), last: time.Now()}, true)
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if renewed, gaveUp := try(true); renewed != 1 || gaveUp {
+			t.Error("after sleep:", renewed, gaveUp)
+		}
+	}()
+	if renewed, gaveUp := try(false, true); renewed != 2 || gaveUp {
+		t.Error("the second try:", renewed, gaveUp)
+	}
+	if renewed, gaveUp := try(); renewed != 2 || !gaveUp {
+		t.Error("a tunnel that stays dead:", renewed, gaveUp)
+	}
+	<-done
+	a, b := netip.MustParsePrefix("192.0.2.1/32"), netip.MustParsePrefix("2001:db8::/64")
+	one, both := map[netip.Prefix]bool{a: true}, map[netip.Prefix]bool{a: true, b: true}
+	if lost(one, both) || !lost(both, one) {
+		t.Error("only an address that is gone matters")
+	}
+	if !own(netip.MustParseAddr("10.177.77.2")) || own(netip.MustParseAddr("10.0.0.2")) {
+		t.Error("the address of the tunnel is not one of a network")
+	}
+}
+
 func TestServe(t *testing.T) {
 	out, in := io.Pipe()
 	go Serve(strings.NewReader(`{"id":1,"cmd":"a"}`+"\n"), in, func(r *Request) (any, error) { return r.Cmd, nil })

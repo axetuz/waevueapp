@@ -64,7 +64,7 @@ onView((view) => {
   state.className = `state ${busy ? 'warn busy' : status.phase === 'failed' ? 'warn' : on ? 'good' : ''}`;
   const { exit } = view;
   $('exit').textContent = on && !busy && !status.foreign
-    ? !exit ? 'Проверяем соединение…' : exit.ms > 0 ? [exit.ip && `${flag(exit.country)} ${exit.ip}`, `${exit.ms} мс`].filter(Boolean).join('  ·  ')
+    ? !exit ? 'Проверяем соединение…' : exit.ms > 0 ? [exit.ip && `${flag(exit.country)} ${exit.ip}`, `${exit.ms} мс`, exit.ipv6 && 'IPv6'].filter(Boolean).join('  ·  ')
       : exit.other ? `Сервер не отвечает. Соединение идёт через «${exit.other}»: если это другой VPN, отключите его.` : 'Сервер не отвечает. Выберите другой.'
     : view.signed_in && servers.length && !busy ? consent(view) : '';
   document.querySelector('.hero').classList.toggle('on', on);

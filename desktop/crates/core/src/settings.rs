@@ -24,7 +24,7 @@ pub struct Settings {
     /// The built-in routes, bits as in android/backend/routes.go: 1 everything through the VPN and nothing
     /// else, 2 the local network directly, 4 Russia directly, 8 the local network blocked.
     pub mask: u8,
-    pub ipv6: bool,
+    pub ipv6: Ipv6,
     pub dns: Dns,
     /// The two servers of `Dns::Own`.
     pub servers: Vec<String>,
@@ -47,6 +47,16 @@ pub struct Settings {
     pub waves_speed: Speed,
     /// Whether the app looks for a new version by itself.
     pub updates: bool,
+}
+
+/// Whether addresses of IPv6 go through the VPN. What does not is blocked, or it would go past it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ipv6 {
+    /// When the server has shown that it reaches them.
+    Auto,
+    On,
+    Off,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -124,7 +134,7 @@ impl Default for Settings {
             strict: true,
             ads: false,
             mask: 1,
-            ipv6: false,
+            ipv6: Ipv6::Auto,
             dns: Dns::Cloudflare,
             servers: Vec::new(),
             rules: Rules::default(),
@@ -163,6 +173,10 @@ impl Settings {
         // Until 1.0.1 there was only a switch for the Russian sites.
         if file["mask"].is_null() && file["russia"] == true {
             file["mask"] = 4.into();
+        }
+        // Until 1.0.6 it was a switch, off unless the user had turned it on.
+        if let Some(on) = file["ipv6"].as_bool() {
+            file["ipv6"] = if on { "on" } else { "auto" }.into();
         }
         let mut settings: Self = serde_json::from_value(file).unwrap_or_default();
         settings.repair();
@@ -220,8 +234,9 @@ impl Settings {
                 ));
             }
         }
-        // Without IPv6 in the tunnel an IPv6 server cannot be reached.
-        if self.dns == Dns::Own && !self.servers.iter().any(|s| self.ipv6 || !s.contains(':')) {
+        // Where there may be no IPv6 in the tunnel, a server with such an address may not be reached.
+        let six = self.ipv6 == Ipv6::On;
+        if self.dns == Dns::Own && !self.servers.iter().any(|s| six || !s.contains(':')) {
             return Err("Укажите хотя бы один IPv4-адрес DNS".into());
         }
         if self.servers.len() > 2 {
@@ -316,6 +331,11 @@ mod tests {
         );
         assert_eq!(read(r#"{"ads":true,"close":"vpn"}"#).close, Close::Tray);
         assert_eq!(read(r#"{"close":"quit"}"#).close, Close::Quit);
+        // The file of 1.0.6.
+        assert_eq!(read(r#"{"ads":true,"ipv6":true}"#).ipv6, Ipv6::On);
+        let old = read(r#"{"ads":true,"ipv6":false}"#);
+        assert!(old.ads && old.ipv6 == Ipv6::Auto);
+        assert_eq!(read(r#"{"ipv6":"off"}"#).ipv6, Ipv6::Off);
         // The file of 1.0.1.
         assert_eq!(read(r#"{"russia":true}"#).mask, 4);
         assert_eq!(read(r#"{"russia":false}"#).mask, 1);

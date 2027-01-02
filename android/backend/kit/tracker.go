@@ -56,6 +56,7 @@ type Tracker struct {
 	rules   map[string]Rule
 	total   [3][2]atomic.Int64
 	blocked atomic.Int64
+	no6     atomic.Bool
 
 	samples []Sample
 	seq     int64
@@ -122,6 +123,7 @@ func key(id string) string {
 // Open registers a connection. The rule of its program may change where it goes, see Conn.Route. end has to
 // close it; it is called when the user wants that.
 func (t *Tracker) Open(flow Flow, route Route, end func()) *Conn {
+	route = t.within(flow, route)
 	c := &Conn{Route: route, flow: flow, tracker: t, since: time.Now(), end: end, over: make(chan struct{})}
 	t.mu.Lock()
 	t.last++
@@ -157,7 +159,17 @@ func (t *Tracker) identify(c *Conn) Route {
 	if c.ended {
 		t.settle(c)
 	}
-	return t.rules[key(id)].route(c.flow, c.Route)
+	return t.within(c.flow, t.rules[key(id)].route(c.flow, c.Route))
+}
+
+// RefuseIPv6 keeps addresses of IPv6 from the proxy, for a server that does not reach them.
+func (t *Tracker) RefuseIPv6(yes bool) { t.no6.Store(yes) }
+
+func (t *Tracker) within(flow Flow, route Route) Route {
+	if route == Proxy && flow.Target.Addr().Is6() && t.no6.Load() {
+		return Block
+	}
+	return route
 }
 
 // route applies the rule of a program. What the user or a list blocks stays blocked. Names are always asked

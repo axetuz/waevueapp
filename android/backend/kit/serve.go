@@ -35,6 +35,8 @@ type Tunnel struct {
 	Strict bool `json:"strict"`
 	// Whether the system has IPv6 at all. Without it an address cannot be given to the interface.
 	IPv6 bool `json:"ipv6"`
+	// Whether addresses of IPv6 wait until the server has shown that it reaches them.
+	Auto6 bool `json:"auto6"`
 }
 
 type answer struct {
